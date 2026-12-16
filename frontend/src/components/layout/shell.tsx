@@ -4,9 +4,11 @@ import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { RouteFallback } from "./route-fallback";
 import { RouteErrorBoundary } from "./route-error-boundary";
+import { useSectionTitle } from "@/hooks/use-document-title";
 
 export function Shell() {
   const { pathname } = useLocation();
+  useSectionTitle(pathname);
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar />
@@ -18,7 +20,10 @@ export function Shell() {
               or if one fails to. */}
           <RouteErrorBoundary resetKey={pathname}>
             <Suspense fallback={<RouteFallback />}>
-              <Outlet />
+              {/* Keyed by path so /kits/a -> /kits/b mounts a fresh page
+                  instead of carrying over the last kit's tab, selected
+                  file and form state.  Query-string changes keep it. */}
+              <Outlet key={pathname} />
             </Suspense>
           </RouteErrorBoundary>
         </main>

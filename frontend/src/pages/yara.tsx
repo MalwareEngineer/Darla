@@ -49,6 +49,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatBytes } from "@/lib/utils";
+import { CheckboxVisual } from "@/components/ui/checkbox";
 
 const STARTER_RULE = `// Sample rule — edit me, then click Run.
 //
@@ -241,7 +243,7 @@ export function YaraPage() {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Yara</h1>
+          <h1 className="text-2xl font-bold tracking-tight">YARA</h1>
           <p className="text-sm text-muted-foreground">
             Author and test YARA rules against stored kit files.
             {status.data && (
@@ -298,6 +300,7 @@ export function YaraPage() {
                     onClick={handleDelete}
                     disabled={deleteRule.isPending}
                     title="Delete this user rule"
+                  aria-label="Delete this user rule"
                   >
                     <Trash2 className="h-3 w-3" />
                   </Button>
@@ -574,14 +577,10 @@ function KitTargetPicker({
                   <button
                     type="button"
                     onClick={() => toggle(k.id)}
+                    aria-pressed={checked}
                     className={`flex w-full items-start gap-2 p-2 text-left transition-colors hover:bg-accent/40 ${checked ? "bg-accent/40" : ""}`}
                   >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      readOnly
-                      className="mt-0.5"
-                    />
+                    <CheckboxVisual checked={checked} className="mt-0.5" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{k.source_url}</div>
                       <div className="truncate font-mono text-[10px] text-muted-foreground">
@@ -681,11 +680,6 @@ function arrayBufferToBase64(buf: ArrayBuffer): string {
   return btoa(binary);
 }
 
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
 
 function ScannableFilesPreview({ kitId }: { kitId: string }) {
   const { data } = useScannableFiles(kitId);
@@ -818,7 +812,7 @@ function ResultsPanel({
               <Badge variant="secondary">{result.stats.files_scanned} files scanned</Badge>
               <Badge variant="secondary">{result.stats.files_skipped} skipped</Badge>
               <Badge variant="secondary">
-                {(result.stats.bytes_scanned / 1024).toFixed(1)} KB
+                {formatBytes(result.stats.bytes_scanned)}
               </Badge>
               <Badge variant="secondary">{result.stats.duration_ms} ms</Badge>
               <Badge variant={matches.length > 0 ? "default" : "outline"}>

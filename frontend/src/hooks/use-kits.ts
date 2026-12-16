@@ -1,19 +1,56 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { kits } from "@/lib/api";
-import type { KitStatus } from "@/types/api";
+import type { KitDetail, KitStatus, KitSummary, PaginatedResponse } from "@/types/api";
 
-export function useKits(params?: { offset?: number; limit?: number; status_filter?: KitStatus; source_feed?: string }) {
+/** How often a page re-polls while a kit on it is still being processed. */
+export const LIVE_REFRESH_MS = 3000;
+
+const IN_FLIGHT_STATUSES: ReadonlySet<KitStatus> = new Set([
+  "pending",
+  "downloading",
+  "downloaded",
+  "analyzing",
+]);
+
+/** True while the pipeline is still working on a kit in this status. */
+export function isKitInFlight(status: KitStatus): boolean {
+  return IN_FLIGHT_STATUSES.has(status);
+}
+
+function pollWhileAnyInFlight(page: PaginatedResponse<KitSummary> | undefined) {
+  return page?.items.some((k) => isKitInFlight(k.status)) ? LIVE_REFRESH_MS : false;
+}
+
+function pollWhileKitInFlight(kit: KitDetail | undefined) {
+  if (!kit) return false;
+  const busy = isKitInFlight(kit.status) || kit.child_kits.some((c) => isKitInFlight(c.status));
+  return busy ? LIVE_REFRESH_MS : false;
+}
+
+/**
+ * A page of kits.  It re-polls on its own while any kit on the page is
+ * still in flight; pass ``refetchInterval`` to override that.
+ */
+export function useKits(
+  params?: { offset?: number; limit?: number; status_filter?: KitStatus; source_feed?: string },
+  options?: { refetchInterval?: number | false },
+) {
   return useQuery({
     queryKey: ["kits", params],
     queryFn: () => kits.list(params),
+    // Keep the current rows up while the next page or filter loads.
+    placeholderData: keepPreviousData,
+    refetchInterval: options?.refetchInterval ?? ((query) => pollWhileAnyInFlight(query.state.data)),
   });
 }
 
+/** One kit; re-polls while it or any of its child kits is in flight. */
 export function useKit(id: string) {
   return useQuery({
     queryKey: ["kit", id],
     queryFn: () => kits.get(id),
     enabled: !!id,
+    refetchInterval: (query) => pollWhileKitInFlight(query.state.data),
   });
 }
 
@@ -155,6 +192,8 @@ export function useSearchKits(params: {
     queryKey: ["kit-search", params],
     queryFn: () => kits.search(params),
     enabled,
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => pollWhileAnyInFlight(query.state.data),
   });
 }
 

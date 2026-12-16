@@ -7,6 +7,7 @@ import {
 } from "@/hooks/use-phishmatch";
 import { useKit } from "@/hooks/use-kits";
 import { PageLoading } from "@/components/shared/loading";
+import { ResourceUnavailable } from "@/components/shared/resource-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -277,15 +278,16 @@ function CandidateCard({
             <HelpCircle className="h-3.5 w-3.5 mr-1" />
             Suspected
           </Button>
-          <Link to={`/${meta.route}/${candidate.entity_id}`}>
-            <Button
-              size="sm"
-              variant="ghost"
-              title={`Open ${meta.label}`}
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
+          <Button
+            size="sm"
+            variant="ghost"
+            title={`Open ${meta.label}`}
+            aria-label={`Open ${meta.label}`}
+            render={<Link to={`/${meta.route}/${candidate.entity_id}`} />}
+            nativeButton={false}
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+          </Button>
         </div>
 
         <div className="hidden">{kitId}</div>
@@ -315,25 +317,28 @@ function EmptyPanel({
 
 export function PhishMatchPage() {
   const { kitId } = useParams<{ kitId: string }>();
-  const { data: kit, isLoading: kitLoading } = useKit(kitId ?? "");
-  const { data, isLoading, error } = usePhishMatchForKit(kitId);
+  const { data: kit, isLoading: kitLoading, error: kitError, refetch: refetchKit } = useKit(kitId ?? "");
+  const { data, isLoading, error, refetch } = usePhishMatchForKit(kitId);
   const attributeMutation = useAttributeKit();
   const unattributeMutation = useUnattributeKit();
   const [tab, setTab] = useState<PhishMatchEntityType>("actor");
 
-  if (!kitId) {
-    return <div className="p-8 text-red-400">Missing kit id.</div>;
-  }
   if (kitLoading || isLoading) return <PageLoading />;
-  if (error) {
+  if (!kitId || !kit) {
     return (
-      <div className="p-8 text-red-400">
-        Error loading PhishMatch: {(error as Error).message}
-      </div>
+      <ResourceUnavailable entity="kit" error={kitError} backTo="/phish-match" backLabel="Back to PhishMatch" onRetry={() => void refetchKit()} />
     );
   }
-  if (!data || !kit) {
-    return <div className="p-8 text-muted-foreground">No data.</div>;
+  if (error || !data) {
+    return (
+      <ResourceUnavailable
+        entity="PhishMatch result"
+        error={error ?? new Error("PhishMatch returned no data for this kit.")}
+        backTo={`/kits/${kitId}`}
+        backLabel="Back to kit"
+        onRetry={() => void refetch()}
+      />
+    );
   }
 
   const handleAttribute = async (
@@ -397,12 +402,10 @@ export function PhishMatchPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <Link to={`/kits/${kitId}`}>
-          <Button size="sm" variant="ghost">
-            <ArrowLeft className="h-4 w-4 mr-1" />
-            Back to kit
-          </Button>
-        </Link>
+        <Button size="sm" variant="ghost" render={<Link to={`/kits/${kitId}`} />} nativeButton={false}>
+          <ArrowLeft className="h-4 w-4 mr-1" />
+          Back to kit
+        </Button>
         <h1 className="text-2xl font-bold">PhishMatch</h1>
       </div>
 

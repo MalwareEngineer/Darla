@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useFamilies, useCreateFamily } from "@/hooks/use-families";
 import { Pagination } from "@/components/shared/pagination";
+import { TableEmptyRow } from "@/components/shared/table-empty-row";
 import { TableLoading } from "@/components/shared/loading";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -94,11 +95,11 @@ export function FamiliesPage() {
                   </TableRow>
                 ))}
                 {(data?.items ?? []).length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
-                      No families yet
-                    </TableCell>
-                  </TableRow>
+                  <TableEmptyRow
+                    colSpan={3}
+                    title="No families yet."
+                    hint="Create one with New Family to group kits built from the same code base."
+                  />
                 )}
               </TableBody>
             </Table>

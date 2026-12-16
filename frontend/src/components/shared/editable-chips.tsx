@@ -95,6 +95,8 @@ export function EditableChips({
               variant="ghost"
               size="sm"
               className="h-6 px-2 -mr-2"
+              aria-label={typeof label === "string" ? `Edit ${label}` : "Edit"}
+              title={typeof label === "string" ? `Edit ${label}` : "Edit"}
               onClick={() => setEditing(true)}
             >
               <Pencil className="h-3 w-3" />
@@ -140,7 +142,7 @@ export function EditableChips({
               inputMode={inputMode}
               className="font-mono text-sm"
             />
-            <Button size="sm" variant="ghost" onClick={addChip}>
+            <Button size="sm" variant="ghost" onClick={addChip} aria-label="Add" title="Add">
               <Plus className="h-4 w-4" />
             </Button>
           </div>

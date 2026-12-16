@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useActors, useCreateActor } from "@/hooks/use-actors";
 import { Pagination } from "@/components/shared/pagination";
+import { TableEmptyRow } from "@/components/shared/table-empty-row";
 import { TableLoading } from "@/components/shared/loading";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -98,9 +99,11 @@ export function ActorsPage() {
                   </TableRow>
                 ))}
                 {data?.items.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center text-muted-foreground py-8">No actors found</TableCell>
-                  </TableRow>
+                  <TableEmptyRow
+                    colSpan={5}
+                    title="No actors yet."
+                    hint="Create one with New Actor, or link kits to an actor from a kit's Actors tab."
+                  />
                 )}
               </TableBody>
             </Table>

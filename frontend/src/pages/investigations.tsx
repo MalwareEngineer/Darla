@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useInvestigations, useCreateInvestigation, useCreateInvestigationFromFile, useBulkDeleteInvestigations } from "@/hooks/use-investigations";
 import { EntityLinkSelectors } from "@/components/shared/entity-link-selectors";
 import { Pagination } from "@/components/shared/pagination";
+import { TableEmptyRow } from "@/components/shared/table-empty-row";
 import { TableLoading } from "@/components/shared/loading";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -16,6 +17,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { formatBytes } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const PAGE_SIZE = 25;
 const FILE_ACCEPT = ".zip,.rar,.tar,.gz,.html,.eml,.png,.jpg,.jpeg,.gif,.bmp,.webp,.pdf";
@@ -140,6 +143,22 @@ export function InvestigationsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold tracking-tight">Investigations</h1>
+        {/* Selection actions share the header row, so selecting an
+            investigation doesn't push the table down under the pointer. */}
+        {selectedIds.size > 0 && (
+          <div className="ml-auto mr-3 flex items-center gap-2" role="status" aria-live="polite">
+            <span className="whitespace-nowrap text-sm text-muted-foreground">
+              {selectedIds.size} selected
+            </span>
+            <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Delete
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}>
+              Clear
+            </Button>
+          </div>
+        )}
         <Button size="sm" onClick={() => setOpen(true)}>
           <Plus className="mr-2 h-4 w-4" />
           New Investigation
@@ -194,7 +213,7 @@ export function InvestigationsPage() {
                     />
                     {selectedFile && (
                       <p className="text-xs text-muted-foreground">
-                        {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
+                        {selectedFile.name} ({formatBytes(selectedFile.size)})
                       </p>
                     )}
                   </div>
@@ -221,30 +240,6 @@ export function InvestigationsPage() {
           </DialogContent>
         </Dialog>
       </div>
-
-      {/* Selection action bar */}
-      {selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2">
-          <span className="text-sm font-medium">
-            {selectedIds.size} investigation{selectedIds.size !== 1 ? "s" : ""} selected
-          </span>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-            Delete
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setSelectedIds(new Set())}
-          >
-            Clear
-          </Button>
-        </div>
-      )}
 
       {/* Bulk delete confirmation */}
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
@@ -281,14 +276,12 @@ export function InvestigationsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[40px] px-2">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={allPageSelected}
-                      ref={(el) => {
-                        if (el) el.indeterminate = somePageSelected && !allPageSelected;
-                      }}
-                      onChange={toggleSelectAll}
-                      className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                      indeterminate={somePageSelected && !allPageSelected}
+                      onCheckedChange={toggleSelectAll}
+                      disabled={pageIds.length === 0}
+                      aria-label="Select all investigations on this page"
                     />
                   </TableHead>
                   <TableHead>Status</TableHead>
@@ -306,11 +299,10 @@ export function InvestigationsPage() {
                     className={`${selectedIds.has(inv.id) ? "bg-primary/5" : ""}`}
                   >
                     <TableCell className="px-2" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={selectedIds.has(inv.id)}
-                        onChange={() => toggleSelect(inv.id)}
-                        className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                        onCheckedChange={() => toggleSelect(inv.id)}
+                        aria-label={`Select ${inv.name ?? `investigation ${inv.id.slice(0, 8)}`}`}
                       />
                     </TableCell>
                     <TableCell>
@@ -332,11 +324,11 @@ export function InvestigationsPage() {
                   </TableRow>
                 ))}
                 {items.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
-                      No investigations yet
-                    </TableCell>
-                  </TableRow>
+                  <TableEmptyRow
+                    colSpan={7}
+                    title="No investigations yet."
+                    hint="Start one with New Investigation to follow a URL, email or file through every stage."
+                  />
                 )}
               </TableBody>
             </Table>

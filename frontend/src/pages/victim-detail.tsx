@@ -14,6 +14,7 @@ import {
   useVictimObservations,
 } from "@/hooks/use-victims";
 import { PageLoading } from "@/components/shared/loading";
+import { ResourceUnavailable } from "@/components/shared/resource-state";
 import { KitStatusBadge } from "@/components/shared/kit-status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -29,6 +30,7 @@ import type {
   VictimObservationSource,
   VictimType,
 } from "@/types/api";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 
 const TYPE_LABEL: Record<VictimType, string> = {
   user: "User",
@@ -175,10 +177,16 @@ function SourceBreakdown({
 
 export function VictimDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { data: victim, isLoading } = useVictim(id);
+  const { data: victim, isLoading, error, refetch } = useVictim(id);
+  useDocumentTitle(victim?.email);
   const { data: obsData } = useVictimObservations(id, 0, 100);
 
-  if (isLoading || !victim || !id) return <PageLoading />;
+  if (isLoading) return <PageLoading />;
+  if (!victim || !id) {
+    return (
+      <ResourceUnavailable entity="victim" error={error} backTo="/phishprint" backLabel="Back to PhishPrint" onRetry={() => void refetch()} />
+    );
+  }
 
   return (
     <div className="space-y-6">

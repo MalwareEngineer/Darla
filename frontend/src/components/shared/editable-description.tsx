@@ -37,7 +37,14 @@ export function EditableDescription({ value, onSave, isPending }: EditableDescri
         <div className="flex items-center justify-between">
           <CardTitle className="text-sm font-medium">Description</CardTitle>
           {!editing && (
-            <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setEditing(true)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2"
+              aria-label="Edit description"
+              title="Edit description"
+              onClick={() => setEditing(true)}
+            >
               <Pencil className="h-3.5 w-3.5" />
             </Button>
           )}

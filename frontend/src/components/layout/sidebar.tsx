@@ -28,15 +28,33 @@ const navItems = [
   { to: "/actors", icon: Users, label: "Actors" },
   { to: "/campaigns", icon: Target, label: "Campaigns" },
   { to: "/families", icon: Layers, label: "Families" },
-  { to: "/yara", icon: ScanLine, label: "Yara" },
+  { to: "/yara", icon: ScanLine, label: "YARA" },
   { to: "/phish-diff", icon: FileDiff, label: "PhishDiff" },
   { to: "/stage-clusters", icon: Workflow, label: "Stage Clusters" },
   { to: "/phish-match", icon: Sparkles, label: "PhishMatch" },
   { to: "/phishprint", icon: Fingerprint, label: "PhishPrint" },
 ];
 
+const COLLAPSED_KEY = "darla:sidebar-collapsed";
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSED_KEY) === "1";
+  } catch {
+    return false; // storage blocked (private mode, policy): just don't remember
+  }
+}
+
 export function Sidebar() {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsedState] = useState(readCollapsed);
+  const setCollapsed = (next: boolean) => {
+    setCollapsedState(next);
+    try {
+      localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
+    } catch {
+      // not persisted; the toggle still works for this tab
+    }
+  };
 
   return (
     <aside
@@ -51,16 +69,9 @@ export function Sidebar() {
           collapsed ? "justify-center px-2" : "px-4",
         )}
       >
-        {collapsed ? (
-          // ``D`` glyph (415x470 source) — height-driven, ~28px tall.
-          <DarlaLogo variant="mark" className="h-7 w-auto" />
-        ) : (
-          // Full ``DARLA`` wordmark (715x185 ≈ 3.86:1) — fits cleanly
-          // inside the w-56 sidebar at this height.  Replaces the old
-          // icon + text combo since the wordmark already carries the
-          // brand name.
-          <DarlaLogo variant="full" className="h-8 w-auto" />
-        )}
+        <NavLink to="/" aria-label="Darla dashboard" className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <DarlaLogo variant={collapsed ? "mark" : "full"} />
+        </NavLink>
       </div>
 
       <nav className="flex-1 space-y-1 p-2">
@@ -91,6 +102,8 @@ export function Sidebar() {
           size="sm"
           className="w-full justify-center"
           onClick={() => setCollapsed(!collapsed)}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </Button>

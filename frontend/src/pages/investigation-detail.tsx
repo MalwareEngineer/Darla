@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { useInvestigation, useInvestigationTree, useUpdateInvestigation, useDeleteInvestigation } from "@/hooks/use-investigations";
+import { useInvestigation, useInvestigationTree, useUpdateInvestigation, useDeleteInvestigation, isInvestigationRunning, INVESTIGATION_REFRESH_MS } from "@/hooks/use-investigations";
 import { useInvestigationFlow } from "@/hooks/use-stages";
 import { FlowView } from "@/components/shared/flow-view";
 import { EditableDescription } from "@/components/shared/editable-description";
 import { KitStatusBadge } from "@/components/shared/kit-status-badge";
 import { PageLoading } from "@/components/shared/loading";
+import { ResourceUnavailable } from "@/components/shared/resource-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
@@ -16,18 +17,27 @@ import { Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { InvestigationTreeNode } from "@/types/api";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 
 export function InvestigationDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: inv, isLoading } = useInvestigation(id!);
-  const { data: tree } = useInvestigationTree(id!);
-  const { data: flow } = useInvestigationFlow(id!);
+  const { data: inv, isLoading, error, refetch } = useInvestigation(id!);
+  useDocumentTitle(inv ? (inv.name ?? `Investigation ${inv.id.slice(0, 8)}`) : undefined);
+  // While the investigation runs, its tree and flow change as kits land.
+  const live = isInvestigationRunning(inv?.status) ? INVESTIGATION_REFRESH_MS : false;
+  const { data: tree } = useInvestigationTree(id!, { refetchInterval: live });
+  const { data: flow } = useInvestigationFlow(id!, { refetchInterval: live });
   const updateMutation = useUpdateInvestigation();
   const deleteMutation = useDeleteInvestigation();
   const [deleteOpen, setDeleteOpen] = useState(false);
 
-  if (isLoading || !inv) return <PageLoading />;
+  if (isLoading) return <PageLoading />;
+  if (!inv) {
+    return (
+      <ResourceUnavailable entity="investigation" error={error} backTo="/investigations" backLabel="Back to investigations" onRetry={() => void refetch()} />
+    );
+  }
 
   const handleDelete = () => {
     deleteMutation.mutate(id!, {

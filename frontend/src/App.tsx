@@ -48,6 +48,7 @@ const PhishMatchPage = lazyPage(() => import("@/pages/phish-match"), "PhishMatch
 const PhishMatchInboxPage = lazyPage(() => import("@/pages/phish-match-inbox"), "PhishMatchInboxPage");
 const PhishPrintPage = lazyPage(() => import("@/pages/phishprint"), "PhishPrintPage");
 const VictimDetailPage = lazyPage(() => import("@/pages/victim-detail"), "VictimDetailPage");
+const NotFoundPage = lazyPage(() => import("@/pages/not-found"), "NotFoundPage");
 
 export function App() {
   return (
@@ -86,6 +87,7 @@ export function App() {
         <Route path="phish-match/:kitId" element={<PhishMatchPage />} />
         <Route path="phishprint" element={<PhishPrintPage />} />
         <Route path="phishprint/victims/:id" element={<VictimDetailPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );

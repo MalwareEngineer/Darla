@@ -1,5 +1,6 @@
-import { useState, useMemo } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useState, useMemo, useEffect, useRef } from "react";
+import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useKit, useKitSimilar, useKitActors, useReanalyzeKit, useDeleteKit, useKitDeletePreview, useKitContent, useAddKitToCampaign, useAddKitToActor, useAddKitToFamily, useKitScreenshots, useKitNetworkLog, useKitBrowserResources, useForceRedownload } from "@/hooks/use-kits";
 import { useCampaigns } from "@/hooks/use-campaigns";
 import { useActors } from "@/hooks/use-actors";
@@ -7,6 +8,8 @@ import { useFamilies } from "@/hooks/use-families";
 import { KitStatusBadge } from "@/components/shared/kit-status-badge";
 import { IocTypeBadge } from "@/components/shared/ioc-type-badge";
 import { PageLoading } from "@/components/shared/loading";
+import { CopyButton } from "@/components/shared/copy-button";
+import { ResourceUnavailable } from "@/components/shared/resource-state";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
@@ -48,6 +51,8 @@ import { TabNetwork } from "@/components/kit-detail/tab-network";
 import { TabResources } from "@/components/kit-detail/tab-resources";
 import { AnalysisResultView } from "@/components/kit-detail/analysis-result-view";
 import { AnalysisPipeline } from "@/components/kit-detail/analysis-pipeline";
+import { useDocumentTitle } from "@/hooks/use-document-title";
+import { formatBytes } from "@/lib/utils";
 
 // ── Helpers ──
 
@@ -65,11 +70,6 @@ function getYaraMatches(results: AnalysisResultBrief[]): YaraMatch[] {
   return Array.isArray(matches) ? matches : [];
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 const PREVIEW_LINES = 200;
 
@@ -143,10 +143,18 @@ function ContentViewer({ file }: { file: ContentFile | undefined }) {
 
 // ── Main Page ──
 
+/** Count suffix for a tab, or nothing until that tab's data has loaded. */
+function tabCount(n: number | undefined): string {
+  return n === undefined ? "" : ` (${n})`;
+}
+
 export function KitDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: kit, isLoading } = useKit(id!);
+  const location = useLocation();
+  const queryClient = useQueryClient();
+  const { data: kit, isLoading, error, refetch } = useKit(id!);
+  useDocumentTitle(kit ? (kit.filename ?? kit.source_url) : undefined);
   const { data: similar } = useKitSimilar(id!, 100);
   const reanalyze = useReanalyzeKit();
   const deleteMut = useDeleteKit();
@@ -199,7 +207,41 @@ export function KitDetailPage() {
   const forceRedownload = useForceRedownload();
   const [redownloadOpen, setRedownloadOpen] = useState(false);
 
-  if (isLoading || !kit) return <PageLoading />;
+  // The kit re-polls while it's being analyzed.  When its status moves
+  // on, the lazily loaded tabs (screenshots, network, ...) were fetched
+  // against an earlier stage: refetch them.
+  const status = kit?.status;
+  const prevStatus = useRef(status);
+  useEffect(() => {
+    const prev = prevStatus.current;
+    prevStatus.current = status;
+    if (!prev || !status || prev === status || !id) return;
+    for (const key of [
+      "kit-screenshots",
+      "kit-network-log",
+      "kit-browser-resources",
+      "kit-content",
+      "kit-similar",
+      "kit-actors",
+    ]) {
+      void queryClient.invalidateQueries({ queryKey: [key, id] });
+    }
+  }, [status, id, queryClient]);
+
+  // Back goes to wherever the user came from inside Darla; opened
+  // straight from a link (no in-app history), it goes to the kits list
+  // rather than off the site.
+  const goBack = () => {
+    if (location.key !== "default") navigate(-1);
+    else navigate("/kits");
+  };
+
+  if (isLoading) return <PageLoading />;
+  if (!kit) {
+    return (
+      <ResourceUnavailable entity="kit" error={error} backTo="/kits" backLabel="Back to kits" onRetry={() => void refetch()} />
+    );
+  }
 
   const yaraMatches = getYaraMatches(kit.analysis_results);
 
@@ -245,7 +287,7 @@ export function KitDetailPage() {
       <div className="flex items-start justify-between">
         <div className="space-y-1">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
+            <Button variant="ghost" size="sm" onClick={goBack} aria-label="Back" title="Back">
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <KitStatusBadge status={kit.status} />
@@ -266,18 +308,19 @@ export function KitDetailPage() {
               Re-download
             </Button>
           )}
-          <Link to={`/phish-diff?a=${id}&mode=any`}>
-            <Button variant="outline" size="sm">
-              <FileDiff className="mr-2 h-4 w-4" />
-              Compare
-            </Button>
-          </Link>
-          <Link to={`/phish-match/${id}`}>
-            <Button variant="outline" size="sm">
-              <Sparkles className="mr-2 h-4 w-4" />
-              PhishMatch
-            </Button>
-          </Link>
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link to={`/phish-diff?a=${id}&mode=any`} />}
+            nativeButton={false}
+          >
+            <FileDiff className="mr-2 h-4 w-4" />
+            Compare
+          </Button>
+          <Button variant="outline" size="sm" render={<Link to={`/phish-match/${id}`} />} nativeButton={false}>
+            <Sparkles className="mr-2 h-4 w-4" />
+            PhishMatch
+          </Button>
           <Button variant="outline" size="sm" onClick={handleReanalyze} disabled={reanalyze.isPending}>
             <RefreshCw className="mr-2 h-4 w-4" />
             Reanalyze
@@ -296,7 +339,10 @@ export function KitDetailPage() {
           <HashField label="MD5" value={kit.md5} />
           <HashField label="SHA1" value={kit.sha1} />
           <div>
-            <span className="text-xs text-muted-foreground">TLSH</span>
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-muted-foreground">TLSH</span>
+              {kit.tlsh && <CopyButton value={kit.tlsh} label="Copy TLSH" />}
+            </div>
             {kit.tlsh ? (
               <Link
                 to={`/kits?search=${encodeURIComponent(`tlsh:${kit.tlsh}`)}`}
@@ -320,7 +366,7 @@ export function KitDetailPage() {
           </div>
           <div>
             <span className="text-xs text-muted-foreground">Size</span>
-            <p className="text-sm">{kit.file_size ? formatBytes(kit.file_size) : "—"}</p>
+            <p className="text-sm">{formatBytes(kit.file_size)}</p>
           </div>
           <div>
             <span className="text-xs text-muted-foreground">Chain Depth</span>
@@ -355,19 +401,19 @@ export function KitDetailPage() {
             Analysis ({kit.analysis_results.length})
           </TabsTrigger>
           <TabsTrigger value="screenshots">
-            Screenshots ({screenshotsData?.screenshots.length ?? 0})
+            Screenshots{tabCount(screenshotsData?.screenshots.length)}
           </TabsTrigger>
           <TabsTrigger value="network">
-            Network ({networkData?.total ?? 0})
+            Network{tabCount(networkData?.total)}
           </TabsTrigger>
           <TabsTrigger value="resources">
-            Resources ({resourcesData?.resources.length ?? 0})
+            Resources{tabCount(resourcesData?.resources.length)}
           </TabsTrigger>
           <TabsTrigger value="content">
             Content
           </TabsTrigger>
           <TabsTrigger value="similar">
-            Similar ({similar?.length ?? 0})
+            Similar{tabCount(similar?.length)}
           </TabsTrigger>
           <TabsTrigger value="children">
             Children ({kit.child_kits.length})
@@ -376,7 +422,7 @@ export function KitDetailPage() {
             Campaigns ({kit.campaigns.length})
           </TabsTrigger>
           <TabsTrigger value="actors">
-            Actors ({kitActors?.length ?? 0})
+            Actors{tabCount(kitActors?.length)}
           </TabsTrigger>
           <TabsTrigger value="families">
             Families ({kit.families?.length ?? 0})
@@ -403,7 +449,10 @@ export function KitDetailPage() {
                       <IocTypeBadge type={ioc.type} />
                     </TableCell>
                     <TableCell className="font-mono text-xs" style={{ maxWidth: 0 }}>
-                      <div className="truncate" title={ioc.value}>{ioc.value}</div>
+                      <div className="flex items-center gap-1">
+                        <div className="truncate" title={ioc.value}>{ioc.value}</div>
+                        <CopyButton value={ioc.value} label="Copy indicator" />
+                      </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <div className="flex items-center gap-2">
@@ -920,7 +969,10 @@ export function KitDetailPage() {
 function HashField({ label, value }: { label: string; value?: string }) {
   return (
     <div>
-      <span className="text-xs text-muted-foreground">{label}</span>
+      <div className="flex items-center gap-1">
+        <span className="text-xs text-muted-foreground">{label}</span>
+        {value && <CopyButton value={value} label={`Copy ${label}`} />}
+      </div>
       <p className="font-mono text-xs break-all">{value ?? "—"}</p>
     </div>
   );

@@ -123,16 +123,17 @@ export function SuggestedKitsPanel({
                     <Plus className="h-3 w-3 mr-1" />
                     Link (suspected)
                   </Button>
-                  <Link to={`/phish-match/${s.kit_id}`}>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-1"
-                      title="Open PhishMatch for this kit"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                    </Button>
-                  </Link>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-1"
+                    title="Open PhishMatch for this kit"
+                    aria-label="Open PhishMatch for this kit"
+                    render={<Link to={`/phish-match/${s.kit_id}`} />}
+                    nativeButton={false}
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                  </Button>
                 </div>
               </div>
             ))}

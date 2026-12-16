@@ -1,9 +1,10 @@
 import { useState, useMemo, useRef } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useKits, useSubmitKit, useUploadKit, useBulkSubmitKits, useBulkUploadKits, useSearchKits, useBulkDeleteKits } from "@/hooks/use-kits";
 import { KitStatusBadge } from "@/components/shared/kit-status-badge";
 import { EntityLinkSelectors } from "@/components/shared/entity-link-selectors";
 import { Pagination } from "@/components/shared/pagination";
+import { TableEmptyRow } from "@/components/shared/table-empty-row";
 import { TableLoading } from "@/components/shared/loading";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -34,8 +35,10 @@ import { Input } from "@/components/ui/input";
 import { Plus, Upload, X, FileText, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { KitStatus, KitSummary } from "@/types/api";
+import { formatBytes } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
 
-const STATUSES: (KitStatus | "all")[] = ["all", "pending", "downloading", "analyzing", "analyzed", "failed"];
+const STATUSES: (KitStatus | "all")[] = ["all", "pending", "downloading", "downloaded", "analyzing", "analyzed", "failed"];
 // ``items`` on the Select root lets <SelectValue> show the label rather
 // than the raw value ("all").
 const STATUS_ITEMS = STATUSES.map((s) => ({
@@ -43,6 +46,15 @@ const STATUS_ITEMS = STATUSES.map((s) => ({
   label: s === "all" ? "All statuses" : s.charAt(0).toUpperCase() + s.slice(1),
 }));
 const PAGE_SIZE = 25;
+
+// File types the analysis pipeline unpacks or renders.  The API takes
+// any file; this only steers the picker ("All files" is still there).
+const UPLOAD_ACCEPT = [
+  ".zip", ".rar", ".tar", ".tgz", ".gz", ".bz2",
+  ".html", ".htm", ".svg", ".js", ".php",
+  ".eml", ".pdf",
+  ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp",
+].join(",");
 
 /** Parse search input into structured params. Supports:
  *  - `yara:RuleName` → yara_rule filter
@@ -61,25 +73,44 @@ function parseSearch(input: string) {
 }
 
 export function KitsPage() {
+  const navigate = useNavigate();
+  // Search, status filter and page live in the URL (?search=, ?status=,
+  // ?page=) so the back button from a kit lands on the same view.
   const [searchParams, setSearchParams] = useSearchParams();
-  const [offset, setOffset] = useState(0);
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const activeSearch = searchParams.get("search") ?? "";
+  const statusParam = searchParams.get("status");
+  const statusFilter =
+    statusParam && STATUSES.includes(statusParam as KitStatus) ? statusParam : "all";
+  const page = Math.max(1, Math.floor(Number(searchParams.get("page"))) || 1);
+  const offset = (page - 1) * PAGE_SIZE;
 
-  // Search state — initialise from URL ?search= param
-  const [searchInput, setSearchInput] = useState(searchParams.get("search") ?? "");
-  const [activeSearch, setActiveSearch] = useState(searchParams.get("search") ?? "");
+  /** Merge ``changes`` into the query string; ``null`` drops a key. */
+  const updateParams = (changes: Record<string, string | null>, replace = true) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const [key, value] of Object.entries(changes)) {
+          if (value === null || value === "") next.delete(key);
+          else next.set(key, value);
+        }
+        return next;
+      },
+      { replace },
+    );
+  };
+  const setOffset = (nextOffset: number) => {
+    const nextPage = Math.floor(nextOffset / PAGE_SIZE) + 1;
+    updateParams({ page: nextPage > 1 ? String(nextPage) : null });
+  };
 
-  // Sync when navigated here with a new ?search= (first load is covered
-  // by the initializers above).  Adjust-during-render, not an effect.
-  const urlSearch = searchParams.get("search") ?? "";
-  const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch);
-  if (urlSearch !== prevUrlSearch) {
-    setPrevUrlSearch(urlSearch);
-    if (urlSearch && urlSearch !== activeSearch) {
-      setSearchInput(urlSearch);
-      setActiveSearch(urlSearch);
-      setOffset(0);
-    }
+  // The box holds what's being typed; the URL holds what was searched.
+  // Re-seed the box when the URL search changes under us (a "Find other
+  // kits" link, back/forward).  Adjust-during-render, not an effect.
+  const [searchInput, setSearchInput] = useState(activeSearch);
+  const [prevActiveSearch, setPrevActiveSearch] = useState(activeSearch);
+  if (activeSearch !== prevActiveSearch) {
+    setPrevActiveSearch(activeSearch);
+    setSearchInput(activeSearch);
   }
 
   // Submit URL state
@@ -178,22 +209,26 @@ export function KitsPage() {
     });
   };
 
+  // A new search is its own history entry; it starts from page 1.
   const handleSearch = () => {
-    setActiveSearch(searchInput);
-    setOffset(0);
-    // Sync URL
-    if (searchInput.trim()) {
-      setSearchParams({ search: searchInput.trim() });
-    } else {
-      setSearchParams({});
-    }
+    updateParams({ search: searchInput.trim() || null, page: null }, false);
   };
 
   const clearSearch = () => {
     setSearchInput("");
-    setActiveSearch("");
-    setOffset(0);
-    setSearchParams({});
+    updateParams({ search: null, page: null }, false);
+  };
+
+  // The whole row opens the kit.  Clicks on the row's own controls
+  // (the URL link, the checkbox) are left to them; Cmd/Ctrl-click opens
+  // a new tab like a link would.
+  const openKitFromRow = (e: React.MouseEvent<HTMLTableRowElement>, kitId: string) => {
+    if ((e.target as HTMLElement).closest("a, button, input, label, [role=checkbox]")) return;
+    if (e.metaKey || e.ctrlKey) {
+      window.open(`/kits/${kitId}`, "_blank", "noopener");
+      return;
+    }
+    navigate(`/kits/${kitId}`);
   };
 
   const handleSubmit = () => {
@@ -335,7 +370,7 @@ export function KitsPage() {
               <div className="space-y-3">
                 <Input
                   type="file"
-                  accept=".zip,.rar,.tar,.gz,.html,.eml,.png,.jpg,.jpeg,.gif,.bmp,.webp,.pdf"
+                  accept={UPLOAD_ACCEPT}
                   multiple
                   onChange={handleFileSelect}
                 />
@@ -345,8 +380,14 @@ export function KitsPage() {
                       <div key={`${file.name}-${i}`} className="flex items-center gap-2 text-sm text-muted-foreground bg-muted/50 rounded px-2 py-1">
                         <FileText className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate flex-1 font-mono text-xs">{file.name}</span>
-                        <span className="text-xs shrink-0">{(file.size / 1024).toFixed(1)} KB</span>
-                        <button onClick={() => removeFile(i)} className="shrink-0 hover:text-foreground">
+                        <span className="text-xs shrink-0">{formatBytes(file.size)}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeFile(i)}
+                          className="shrink-0 hover:text-foreground"
+                          aria-label={`Remove ${file.name}`}
+                          title="Remove"
+                        >
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </div>
@@ -355,7 +396,7 @@ export function KitsPage() {
                 )}
                 <p className="text-xs text-muted-foreground">
                   {selectedFiles.length === 0
-                    ? "Select one or more files (.zip, .rar, .tar, .gz, .html, .eml, .pdf, .png, .jpg)"
+                    ? "Select one or more files: archives (.zip, .rar, .tar.gz), pages and scripts (.html, .svg, .js, .php), email (.eml), PDFs or images"
                     : `${selectedFiles.length} file${selectedFiles.length !== 1 ? "s" : ""} selected`}
                 </p>
                 <EntityLinkSelectors
@@ -382,7 +423,7 @@ export function KitsPage() {
             <Plus className="mr-2 h-4 w-4" />
             Submit URLs
           </Button>
-          <Dialog open={submitOpen} onOpenChange={(open) => { setSubmitOpen(open); if (!open) setSubmitUrls(""); }}>
+          <Dialog open={submitOpen} onOpenChange={(open) => { setSubmitOpen(open); if (!open) { setSubmitUrls(""); setSubmitActorId(undefined); setSubmitCampaignId(undefined); setSubmitFamilyId(undefined); } }}>
             <DialogContent className="sm:max-w-3xl">
               <DialogHeader>
                 <DialogTitle>Submit URLs for Analysis</DialogTitle>
@@ -460,8 +501,11 @@ export function KitsPage() {
           />
           {activeSearch && (
             <button
+              type="button"
               className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
               onClick={clearSearch}
+              aria-label="Clear search"
+              title="Clear search"
             >
               <X className="h-4 w-4" />
             </button>
@@ -471,7 +515,9 @@ export function KitsPage() {
           <Select
             items={STATUS_ITEMS}
             value={statusFilter}
-            onValueChange={(v) => { if (v) { setStatusFilter(v); setOffset(0); } }}
+            onValueChange={(v) => {
+              if (v) updateParams({ status: v === "all" ? null : v, page: null });
+            }}
           >
             <SelectTrigger className="w-40">
               <SelectValue placeholder="Filter status" />
@@ -493,31 +539,24 @@ export function KitsPage() {
             {data && ` (${data.total} result${data.total !== 1 ? "s" : ""})`}
           </Badge>
         )}
+        {/* Selection actions share the toolbar row, so selecting a kit
+            doesn't push the table down under the pointer. */}
+        {selectedIds.size > 0 && (
+          <div className="ml-auto flex items-center gap-2" role="status" aria-live="polite">
+            <span className="whitespace-nowrap text-sm text-muted-foreground">
+              {selectedIds.size} selected
+            </span>
+            <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Delete
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}>
+              Clear
+            </Button>
+          </div>
+        )}
       </div>
 
-      {/* Selection action bar */}
-      {selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2">
-          <span className="text-sm font-medium">
-            {selectedIds.size} kit{selectedIds.size !== 1 ? "s" : ""} selected
-          </span>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-            Delete
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setSelectedIds(new Set())}
-          >
-            Clear
-          </Button>
-        </div>
-      )}
 
       {/* Bulk delete confirmation */}
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
@@ -555,14 +594,12 @@ export function KitsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[40px] px-2">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={allPageSelected}
-                      ref={(el) => {
-                        if (el) el.indeterminate = somePageSelected && !allPageSelected;
-                      }}
-                      onChange={toggleSelectAll}
-                      className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                      indeterminate={somePageSelected && !allPageSelected}
+                      onCheckedChange={toggleSelectAll}
+                      disabled={pageIds.length === 0}
+                      aria-label="Select all kits on this page"
                     />
                   </TableHead>
                   <TableHead className="w-[100px]">Status</TableHead>
@@ -577,14 +614,14 @@ export function KitsPage() {
                 {items.map((kit: KitSummary) => (
                   <TableRow
                     key={kit.id}
+                    onClick={(e) => openKitFromRow(e, kit.id)}
                     className={`cursor-pointer hover:bg-muted/50 ${selectedIds.has(kit.id) ? "bg-primary/5" : ""}`}
                   >
                     <TableCell className="px-2" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={selectedIds.has(kit.id)}
-                        onChange={() => toggleSelect(kit.id)}
-                        className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                        onCheckedChange={() => toggleSelect(kit.id)}
+                        aria-label={`Select ${kit.source_url}`}
                       />
                     </TableCell>
                     <TableCell>
@@ -599,7 +636,7 @@ export function KitsPage() {
                       {kit.sha256 ? `${kit.sha256.slice(0, 12)}...` : "—"}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
-                      {kit.file_size ? `${(kit.file_size / 1024).toFixed(1)} KB` : "—"}
+                      {formatBytes(kit.file_size)}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {kit.source_feed ?? "—"}
@@ -610,11 +647,15 @@ export function KitsPage() {
                   </TableRow>
                 ))}
                 {items.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
-                      {isSearching ? "No kits match your search" : "No kits found"}
-                    </TableCell>
-                  </TableRow>
+                  offset > 0 ? (
+                    <TableEmptyRow colSpan={7} title="Nothing on this page." hint="Use the arrows below to go back." />
+                  ) : isSearching ? (
+                    <TableEmptyRow colSpan={7} title="No kits match this search." hint="Press Esc to clear it." />
+                  ) : statusFilter !== "all" ? (
+                    <TableEmptyRow colSpan={7} title={`No ${statusFilter} kits.`} hint="Choose All statuses to see every kit." />
+                  ) : (
+                    <TableEmptyRow colSpan={7} title="No kits yet." hint="Submit a URL or upload a file to start." />
+                  )
                 )}
               </TableBody>
             </Table>

@@ -72,6 +72,8 @@ export function EditableText({
           size="sm"
           variant="ghost"
           className="h-8 px-2"
+          aria-label="Save"
+          title="Save"
           onClick={commit}
           disabled={isPending || (!allowEmpty && !draft.trim())}
         >
@@ -81,6 +83,8 @@ export function EditableText({
           size="sm"
           variant="ghost"
           className="h-8 px-2"
+          aria-label="Cancel"
+          title="Cancel"
           onClick={cancel}
         >
           <X className="h-4 w-4" />

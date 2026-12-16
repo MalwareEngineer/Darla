@@ -44,6 +44,7 @@ import { KitStatusBadge } from "@/components/shared/kit-status-badge";
 import { IocTypeBadge } from "@/components/shared/ioc-type-badge";
 import { Pagination } from "@/components/shared/pagination";
 import { PageLoading, TableLoading } from "@/components/shared/loading";
+import { ResourceUnavailable } from "@/components/shared/resource-state";
 import { SuggestedKitsPanel } from "@/components/shared/suggested-kits-panel";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -57,6 +58,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 
 const KITS_PAGE_SIZE = 25;
 const INDICATORS_PAGE_SIZE = 25;
@@ -784,11 +786,17 @@ function CampaignsTab({ id }: { id: string }) {
 export function FamilyDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: family, isLoading } = useFamily(id!);
+  const { data: family, isLoading, error, refetch } = useFamily(id!);
+  useDocumentTitle(family?.name);
   const updateMutation = useUpdateFamily();
   const deleteMutation = useDeleteFamily();
 
-  if (isLoading || !family || !id) return <PageLoading />;
+  if (isLoading) return <PageLoading />;
+  if (!family || !id) {
+    return (
+      <ResourceUnavailable entity="family" error={error} backTo="/families" backLabel="Back to families" onRetry={() => void refetch()} />
+    );
+  }
 
   const handleUpdate = (data: Record<string, unknown>) => {
     updateMutation.mutate(

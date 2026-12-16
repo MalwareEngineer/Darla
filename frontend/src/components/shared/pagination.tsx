@@ -12,34 +12,45 @@ export function Pagination({ offset, limit, total, onOffsetChange }: PaginationP
   const page = Math.floor(offset / limit) + 1;
   const totalPages = Math.ceil(total / limit);
 
+  // An empty table already says so; no "No results" / "Page 1 of 1".
+  if (total === 0 && offset === 0) return null;
+
+  // Arrows only when there's somewhere to go.  A page past the end (an
+  // old ?page= link after deletes) keeps them so the user can get back.
+  const showNav = totalPages > 1 || page > 1;
+
   return (
     <div className="flex items-center justify-between text-sm text-muted-foreground">
       <span>
-        {total > 0
-          ? `Showing ${offset + 1}–${Math.min(offset + limit, total)} of ${total}`
-          : "No results"}
+        {offset < total
+          ? `Showing ${offset + 1}–${Math.min(offset + limit, total)} of ${total.toLocaleString()}`
+          : `${total.toLocaleString()} in total`}
       </span>
-      <div className="flex items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={page <= 1}
-          onClick={() => onOffsetChange(Math.max(0, offset - limit))}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <span>
-          Page {page} of {totalPages || 1}
-        </span>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={page >= totalPages}
-          onClick={() => onOffsetChange(offset + limit)}
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </div>
+      {showNav && (
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            aria-label="Previous page"
+            onClick={() => onOffsetChange(Math.max(0, Math.min(offset - limit, (totalPages - 1) * limit)))}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <span>
+            Page {page} of {Math.max(totalPages, 1)}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= totalPages}
+            aria-label="Next page"
+            onClick={() => onOffsetChange(offset + limit)}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
