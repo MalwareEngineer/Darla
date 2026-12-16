@@ -54,6 +54,43 @@ services:
       timeout: 10s
       retries: 5
 
+  # One-shot: hands the kit volumes to the unprivileged runtime user
+  # (darla, uid 10001 — see Dockerfile) before anything that mounts them
+  # starts.  A new volume already gets that ownership from the image; this
+  # migrates volumes written while the containers ran as root, and after
+  # that is a walk that changes nothing.  It runs as root because chown
+  # must, so it gets only the capabilities chown and the walk need, and no
+  # network.  `chown -h` changes a symlink itself, never what it points at.
+  volume-init:
+    build: .
+    user: root
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH]
+    command:
+      - find
+      - /app/downloads
+      - /app/extracted
+      - -ignore_readdir_race
+      - (
+      - "!"
+      - -user
+      - darla
+      - -o
+      - "!"
+      - -group
+      - darla
+      - )
+      - -exec
+      - chown
+      - -h
+      - darla:darla
+      - "{}"
+      - +
+    volumes:
+      - downloads:/app/downloads
+      - extracted:/app/extracted
+
   api:
     build: .
     container_name: darla-api
@@ -89,13 +126,18 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
 
   worker-beat:
     build: .
     container_name: darla-worker-beat
+    # The beat schedule file defaults to the working directory, /app, which
+    # the unprivileged runtime user cannot write; keep it in /tmp instead.
     command: >
       celery -A darla.celery_app worker
       -l info -P solo -B
+      -s /tmp/celerybeat-schedule
       -Q celery
     environment:
       PK_SYNC_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/darla
@@ -119,6 +161,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
 
   worker-downloads:
     build: .
@@ -154,6 +198,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
 
   worker-analysis:
     build: .
@@ -191,6 +237,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
 
   # Stealth browser worker for Cloudflare-protected pages.
   # Solo pool (NOT prefork) — Playwright's async event loop is per
@@ -235,6 +283,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
       egress-proxy:
         condition: service_healthy
 
