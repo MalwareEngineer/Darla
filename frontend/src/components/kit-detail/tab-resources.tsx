@@ -10,17 +10,13 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { FileCode, FileJson, FileType, File } from "lucide-react";
+import { formatBytes } from "@/lib/utils";
 
 interface Props {
   kitId: string;
   enabled: boolean;
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function fileIcon(filename: string) {
   const ext = filename.split(".").pop()?.toLowerCase();

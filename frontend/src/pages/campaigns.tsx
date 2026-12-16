@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useCampaigns, useCreateCampaign } from "@/hooks/use-campaigns";
 import { Pagination } from "@/components/shared/pagination";
+import { TableEmptyRow } from "@/components/shared/table-empty-row";
 import { TableLoading } from "@/components/shared/loading";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -89,9 +90,11 @@ export function CampaignsPage() {
                   </TableRow>
                 ))}
                 {data?.items.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center text-muted-foreground py-8">No campaigns found</TableCell>
-                  </TableRow>
+                  <TableEmptyRow
+                    colSpan={5}
+                    title="No campaigns yet."
+                    hint="Create one with New Campaign, then add kits to it from a kit's Campaigns tab."
+                  />
                 )}
               </TableBody>
             </Table>

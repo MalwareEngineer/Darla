@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { investigations, stages } from "@/lib/api";
 
-export function useInvestigationFlow(id: string) {
+export function useInvestigationFlow(id: string, options?: { refetchInterval?: number | false }) {
   return useQuery({
     queryKey: ["investigation-flow", id],
     queryFn: () => investigations.flow(id),
     enabled: !!id,
+    refetchInterval: options?.refetchInterval,
   });
 }
 

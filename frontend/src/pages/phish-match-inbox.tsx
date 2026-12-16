@@ -93,12 +93,15 @@ export function PhishMatchInboxPage() {
                       {new Date(kit.created_at).toLocaleString()}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Link to={`/phish-match/${kit.id}`}>
-                        <Button size="sm" variant="outline">
-                          <Sparkles className="h-3.5 w-3.5 mr-1" />
-                          Match
-                        </Button>
-                      </Link>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        render={<Link to={`/phish-match/${kit.id}`} />}
+                        nativeButton={false}
+                      >
+                        <Sparkles className="h-3.5 w-3.5 mr-1" />
+                        Match
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}

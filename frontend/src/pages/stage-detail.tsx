@@ -3,6 +3,7 @@ import { useStage, useSimilarStages } from "@/hooks/use-stages";
 import { useKitScreenshots } from "@/hooks/use-kits";
 import { StageRoleBadge } from "@/components/shared/stage-role-badge";
 import { PageLoading } from "@/components/shared/loading";
+import { ResourceUnavailable } from "@/components/shared/resource-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -38,11 +39,16 @@ function ComparisonSummary({ cmp }: { cmp: StageComparison }) {
 
 export function StageDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { data: stage, isLoading } = useStage(id!);
+  const { data: stage, isLoading, error, refetch } = useStage(id!);
   const { data: similar } = useSimilarStages(id!);
   const { data: screenshots } = useKitScreenshots(stage?.kit_id ?? "", !!stage?.kit_id);
 
-  if (isLoading || !stage) return <PageLoading />;
+  if (isLoading) return <PageLoading />;
+  if (!stage) {
+    return (
+      <ResourceUnavailable entity="stage" error={error} backTo="/stage-clusters" backLabel="Back to stage clusters" onRetry={() => void refetch()} />
+    );
+  }
 
   const shotName = stage.screenshot_path?.split("/").pop();
   const shot = screenshots?.screenshots.find((s) => s.filename === shotName);

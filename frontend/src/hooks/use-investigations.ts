@@ -1,26 +1,48 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { investigations } from "@/lib/api";
 
-export function useInvestigations(offset = 0, limit = 50) {
+/** How often an investigation view re-polls while it is still running. */
+export const INVESTIGATION_REFRESH_MS = 5000;
+
+/** True while Darla is still working through an investigation's kits. */
+export function isInvestigationRunning(status: string | undefined): boolean {
+  return status === "pending" || status === "in_progress";
+}
+
+export function useInvestigations(
+  offset = 0,
+  limit = 50,
+  options?: { refetchInterval?: number | false },
+) {
   return useQuery({
     queryKey: ["investigations", offset, limit],
     queryFn: () => investigations.list(offset, limit),
+    refetchInterval:
+      options?.refetchInterval ??
+      ((query) =>
+        query.state.data?.items.some((i) => isInvestigationRunning(i.status))
+          ? INVESTIGATION_REFRESH_MS
+          : false),
   });
 }
 
+/** One investigation; re-polls while it is running. */
 export function useInvestigation(id: string) {
   return useQuery({
     queryKey: ["investigation", id],
     queryFn: () => investigations.get(id),
     enabled: !!id,
+    refetchInterval: (query) =>
+      isInvestigationRunning(query.state.data?.status) ? INVESTIGATION_REFRESH_MS : false,
   });
 }
 
-export function useInvestigationTree(id: string) {
+export function useInvestigationTree(id: string, options?: { refetchInterval?: number | false }) {
   return useQuery({
     queryKey: ["investigation-tree", id],
     queryFn: () => investigations.tree(id),
     enabled: !!id,
+    refetchInterval: options?.refetchInterval,
   });
 }
 

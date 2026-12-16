@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/auth/AuthProvider";
+import { ApiError } from "@/lib/api";
 import { App } from "./App";
 import "./index.css";
 
@@ -25,7 +26,10 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 10_000,
-      retry: 1,
+      // Retry once for network and server errors; a 4xx (not found,
+      // forbidden, bad request) won't change on a second try.
+      retry: (failureCount, error) =>
+        !(error instanceof ApiError && error.status < 500) && failureCount < 1,
       refetchOnWindowFocus: false,
     },
   },

@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { ArrowLeft, ArrowRight, Globe, FileText, Search } from "lucide-react";
 import ReactDiffViewer, { DiffMethod } from "react-diff-viewer-continued";
 import type { DiffableKit, DiffablePair, DiffChangeCategory, SimilarKit } from "@/types/api";
+import { formatBytes } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const PAGE_SIZE = 20;
 
@@ -220,7 +222,7 @@ function KitRow({ kit, mode }: { kit: DiffableKit; mode: string }) {
       <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
       <span className="flex-1 truncate font-mono text-xs">{kit.source_url}</span>
       <span className="text-xs text-muted-foreground">
-        {kit.file_size ? `${(kit.file_size / 1024).toFixed(1)}KB` : "—"}
+        {formatBytes(kit.file_size)}
       </span>
       <span className="text-xs text-muted-foreground">
         {new Date(kit.created_at).toLocaleDateString()}
@@ -238,11 +240,9 @@ function PolyPairPicker({ kitId }: { kitId: string }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <Link to="/phish-diff">
-          <Button variant="ghost" size="sm">
-            <ArrowLeft className="mr-1 h-4 w-4" /> Back
-          </Button>
-        </Link>
+        <Button variant="ghost" size="sm" render={<Link to="/phish-diff" />} nativeButton={false}>
+          <ArrowLeft className="mr-1 h-4 w-4" /> Back
+        </Button>
         <h1 className="text-2xl font-bold tracking-tight">Select Comparison Kit</h1>
       </div>
 
@@ -280,11 +280,9 @@ function AnyPairPicker({ kitId }: { kitId: string }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <Link to="/phish-diff?mode=any">
-          <Button variant="ghost" size="sm">
-            <ArrowLeft className="mr-1 h-4 w-4" /> Back
-          </Button>
-        </Link>
+        <Button variant="ghost" size="sm" render={<Link to="/phish-diff?mode=any" />} nativeButton={false}>
+          <ArrowLeft className="mr-1 h-4 w-4" /> Back
+        </Button>
         <h1 className="text-2xl font-bold tracking-tight">Select Comparison Kit</h1>
         <Badge variant="outline" className="text-xs">TLSH &le; 100</Badge>
       </div>
@@ -363,19 +361,12 @@ function DiffViewer({ kitAId, kitBId, mode }: { kitAId: string; kitBId: string; 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <Link to={backUrl}>
-          <Button variant="ghost" size="sm">
-            <ArrowLeft className="mr-1 h-4 w-4" /> Back
-          </Button>
-        </Link>
+        <Button variant="ghost" size="sm" render={<Link to={backUrl} />} nativeButton={false}>
+          <ArrowLeft className="mr-1 h-4 w-4" /> Back
+        </Button>
         <h1 className="text-2xl font-bold tracking-tight">Kit Comparison</h1>
         <label className="ml-auto flex items-center gap-2 cursor-pointer text-sm">
-          <input
-            type="checkbox"
-            checked={normalize}
-            onChange={(e) => setNormalize(e.target.checked)}
-            className="h-4 w-4 rounded border-border"
-          />
+          <Checkbox checked={normalize} onCheckedChange={(checked) => setNormalize(checked)} />
           Normalize
         </label>
       </div>
@@ -435,7 +426,7 @@ function DiffViewer({ kitAId, kitBId, mode }: { kitAId: string; kitBId: string; 
                 </Link>
                 {data.kit_a.file_size && (
                   <span className="text-xs text-muted-foreground">
-                    {(data.kit_a.file_size / 1024).toFixed(1)}KB
+                    {formatBytes(data.kit_a.file_size)}
                   </span>
                 )}
               </CardContent>
@@ -448,7 +439,7 @@ function DiffViewer({ kitAId, kitBId, mode }: { kitAId: string; kitBId: string; 
                 </Link>
                 {data.kit_b.file_size && (
                   <span className="text-xs text-muted-foreground">
-                    {(data.kit_b.file_size / 1024).toFixed(1)}KB
+                    {formatBytes(data.kit_b.file_size)}
                   </span>
                 )}
               </CardContent>
@@ -465,7 +456,18 @@ function DiffViewer({ kitAId, kitBId, mode }: { kitAId: string; kitBId: string; 
                 compareMethod={DiffMethod.LINES}
                 leftTitle="Kit A"
                 rightTitle="Kit B"
+                // The app is dark-only; the viewer defaults to a white theme.
+                useDarkTheme
                 styles={{
+                  variables: {
+                    dark: {
+                      diffViewerBackground: "var(--card)",
+                      diffViewerTitleBackground: "var(--muted)",
+                      diffViewerTitleBorderColor: "var(--border)",
+                      gutterBackground: "var(--card)",
+                      emptyLineBackground: "var(--card)",
+                    },
+                  },
                   contentText: { fontSize: "12px", fontFamily: "monospace" },
                 }}
               />

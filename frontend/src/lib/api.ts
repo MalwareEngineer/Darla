@@ -61,6 +61,36 @@ import type {
 
 const BASE = "/api/v1";
 
+/** An error response from the Darla API.  ``status`` is the HTTP status. */
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+/** True when ``err`` is the API saying the record does not exist. */
+export function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
+}
+
+async function toApiError(res: Response): Promise<ApiError> {
+  const body = await res.json().catch(() => ({}));
+  const detail: unknown = body?.detail;
+  let message = `${res.status} ${res.statusText}`;
+  if (typeof detail === "string" && detail) {
+    message = detail;
+  } else if (Array.isArray(detail) && detail.length > 0) {
+    // FastAPI validation errors: [{loc, msg, type}, ...]
+    message = detail
+      .map((d) => (d && typeof d === "object" && "msg" in d ? String(d.msg) : String(d)))
+      .join("; ");
+  }
+  return new ApiError(res.status, message);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // getAuthHeaders() returns {} in disabled mode and {Authorization: Bearer ...}
   // in OIDC mode.  Caller-supplied `init.headers` win on conflict so a future
@@ -73,10 +103,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
     ...init,
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || `${res.status} ${res.statusText}`);
-  }
+  if (!res.ok) throw await toApiError(res);
   if (res.status === 204) return undefined as T;
   return res.json();
 }
@@ -113,7 +140,7 @@ export const kits = {
       headers: getAuthHeaders(),
       body: form,
     });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+    if (!res.ok) throw await toApiError(res);
     return res.json() as Promise<KitSubmitResponse>;
   },
   actors: (id: string) =>
@@ -142,7 +169,7 @@ export const kits = {
       headers: getAuthHeaders(),
       body: form,
     });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+    if (!res.ok) throw await toApiError(res);
     return res.json() as Promise<KitBulkUploadResponse>;
   },
   delete: (id: string) => request<void>(`/kits/${id}`, { method: "DELETE" }),
@@ -214,10 +241,7 @@ export const investigations = {
       headers: getAuthHeaders(),
       body: formData,
     });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.detail || `${res.status} ${res.statusText}`);
-    }
+    if (!res.ok) throw await toApiError(res);
     return res.json() as Promise<InvestigationSubmitResponse>;
   },
   update: (id: string, data: Partial<InvestigationDetail>) =>

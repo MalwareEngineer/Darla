@@ -42,6 +42,7 @@ import { KitStatusBadge } from "@/components/shared/kit-status-badge";
 import { IocTypeBadge } from "@/components/shared/ioc-type-badge";
 import { Pagination } from "@/components/shared/pagination";
 import { PageLoading, TableLoading } from "@/components/shared/loading";
+import { ResourceUnavailable } from "@/components/shared/resource-state";
 import { SuggestedKitsPanel } from "@/components/shared/suggested-kits-panel";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -55,6 +56,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 
 const KITS_PAGE_SIZE = 25;
 const INDICATORS_PAGE_SIZE = 25;
@@ -701,11 +703,17 @@ function FamiliesTab({ id }: { id: string }) {
 export function ActorDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: actor, isLoading } = useActor(id!);
+  const { data: actor, isLoading, error, refetch } = useActor(id!);
+  useDocumentTitle(actor?.name);
   const updateMutation = useUpdateActor();
   const deleteMutation = useDeleteActor();
 
-  if (isLoading || !actor || !id) return <PageLoading />;
+  if (isLoading) return <PageLoading />;
+  if (!actor || !id) {
+    return (
+      <ResourceUnavailable entity="actor" error={error} backTo="/actors" backLabel="Back to actors" onRetry={() => void refetch()} />
+    );
+  }
 
   const handleUpdate = (data: Record<string, unknown>) => {
     updateMutation.mutate(

@@ -68,6 +68,7 @@ export function TabScreenshots({ kitId, enabled }: Props) {
                   variant="ghost"
                   size="icon"
                   className="absolute left-0 z-10"
+                  aria-label="Previous screenshot"
                   onClick={() => setViewIndex((viewIndex - 1 + screenshots.length) % screenshots.length)}
                 >
                   <ChevronLeft className="h-5 w-5" />
@@ -83,6 +84,7 @@ export function TabScreenshots({ kitId, enabled }: Props) {
                   variant="ghost"
                   size="icon"
                   className="absolute right-0 z-10"
+                  aria-label="Next screenshot"
                   onClick={() => setViewIndex((viewIndex + 1) % screenshots.length)}
                 >
                   <ChevronRight className="h-5 w-5" />

@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useKits } from "@/hooks/use-kits";
+import { useKits, isKitInFlight, LIVE_REFRESH_MS } from "@/hooks/use-kits";
 import { useIndicatorStats } from "@/hooks/use-indicators";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { KitStatusBadge } from "@/components/shared/kit-status-badge";
@@ -25,29 +26,41 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { Package, CheckCircle, XCircle, GitBranch } from "lucide-react";
+import { formatBytes } from "@/lib/utils";
 const IOC_COLORS = [
   "#a855f7", "#3b82f6", "#ef4444", "#f97316", "#06b6d4",
   "#ec4899", "#64748b", "#14b8a6", "#eab308", "#6366f1", "#8b5cf6",
 ];
 
 export function DashboardPage() {
-  const { data: kitsData, isLoading: kitsLoading } = useKits({ limit: 10 });
-  const { data: allKits } = useKits({ limit: 1 });
-  const { data: analyzedKits } = useKits({ limit: 1, status_filter: "analyzed" });
-  const { data: failedKits } = useKits({ limit: 1, status_filter: "failed" });
-  const { data: investigationsData } = useInvestigations(0, 1);
-  const { data: iocStats, isLoading: iocLoading } = useIndicatorStats();
+  // While any kit is in flight every panel re-polls, so the counts and
+  // charts move as kits finish.  ``live`` is worked out from the counts
+  // below and fed back in on the next render.
+  const [live, setLive] = useState(false);
+  const interval = live ? LIVE_REFRESH_MS : false;
+
+  const { data: kitsData, isLoading: kitsLoading } = useKits({ limit: 10 }, { refetchInterval: interval });
+  const { data: allKits } = useKits({ limit: 1 }, { refetchInterval: interval });
+  const { data: analyzedKits } = useKits({ limit: 1, status_filter: "analyzed" }, { refetchInterval: interval });
+  const { data: failedKits } = useKits({ limit: 1, status_filter: "failed" }, { refetchInterval: interval });
+  const { data: investigationsData } = useInvestigations(0, 1, { refetchInterval: interval });
+  const { data: iocStats, isLoading: iocLoading } = useIndicatorStats({ refetchInterval: interval });
 
   const statusCounts: { name: string; value: number; color: string }[] = [];
+  let inProgress = 0;
   if (allKits) {
     const total = allKits.total;
     const analyzed = analyzedKits?.total ?? 0;
     const failed = failedKits?.total ?? 0;
-    const rest = total - analyzed - failed;
-    if (rest > 0) statusCounts.push({ name: "In Progress", value: rest, color: "#f59e0b" });
+    inProgress = total - analyzed - failed;
+    if (inProgress > 0) statusCounts.push({ name: "In Progress", value: inProgress, color: "#f59e0b" });
     if (analyzed > 0) statusCounts.push({ name: "Analyzed", value: analyzed, color: "#10b981" });
     if (failed > 0) statusCounts.push({ name: "Failed", value: failed, color: "#ef4444" });
   }
+  const anyInFlight =
+    inProgress > 0 || (kitsData?.items ?? []).some((k) => isKitInFlight(k.status));
+  if (anyInFlight !== live) setLive(anyInFlight);
+  const noKits = allKits?.total === 0;
 
   const iocChartData = (iocStats ?? []).map((s, i) => ({
     type: s.type.replace(/_/g, " "),
@@ -116,6 +129,14 @@ export function DashboardPage() {
                   />
                 </PieChart>
               </ResponsiveContainer>
+            ) : noKits ? (
+              <EmptyPanel>
+                No kits yet.{" "}
+                <Link to="/kits" className="text-foreground underline-offset-4 hover:underline">
+                  Submit a URL or upload a file
+                </Link>{" "}
+                to start.
+              </EmptyPanel>
             ) : (
               <Skeleton className="h-[200px]" />
             )}
@@ -137,6 +158,8 @@ export function DashboardPage() {
           <CardContent>
             {iocLoading ? (
               <Skeleton className="h-[200px]" />
+            ) : iocChartData.length === 0 ? (
+              <EmptyPanel>Indicators appear here once kits have been analyzed.</EmptyPanel>
             ) : (
               <ResponsiveContainer width="100%" height={200}>
                 <BarChart data={iocChartData} layout="vertical">
@@ -196,21 +219,36 @@ export function DashboardPage() {
                       </Link>
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">
-                      {kit.sha256?.slice(0, 12)}...
+                      {kit.sha256 ? `${kit.sha256.slice(0, 12)}…` : "—"}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
-                      {kit.file_size ? `${(kit.file_size / 1024).toFixed(1)} KB` : "—"}
+                      {formatBytes(kit.file_size)}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {new Date(kit.created_at).toLocaleString()}
                     </TableCell>
                   </TableRow>
                 ))}
+                {kitsData?.items.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                      No kits yet.
+                    </TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           )}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+function EmptyPanel({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex h-[200px] items-center justify-center px-6 text-center text-sm text-muted-foreground">
+      <p>{children}</p>
     </div>
   );
 }

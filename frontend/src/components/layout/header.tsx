@@ -2,6 +2,7 @@ import { useHealth } from "@/hooks/use-health";
 import { useAuth } from "@/auth/useAuth";
 import { cn } from "@/lib/utils";
 import { Activity, LogOut } from "lucide-react";
+import { GlobalSearch } from "./global-search";
 
 export function Header() {
   const { data: health } = useHealth();
@@ -9,9 +10,9 @@ export function Header() {
   const status = health?.status ?? "unknown";
 
   return (
-    <header className="flex h-14 items-center justify-between border-b border-border bg-background px-6">
-      <div />
-      <div className="flex items-center gap-4">
+    <header className="flex h-14 items-center justify-between gap-6 border-b border-border bg-background px-6">
+      <GlobalSearch />
+      <div className="flex shrink-0 items-center gap-4">
         {/* User identity + sign-out, only when auth is enabled.  In
             disabled mode this renders nothing — the community
             quickstart shouldn't surface auth controls that don't apply. */}

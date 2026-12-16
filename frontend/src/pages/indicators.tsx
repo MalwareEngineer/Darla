@@ -1,8 +1,13 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Loader2 } from "lucide-react";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { cn } from "@/lib/utils";
 import { useIndicators, useIndicatorSearch, useIndicatorStats } from "@/hooks/use-indicators";
 import { IocTypeBadge } from "@/components/shared/ioc-type-badge";
 import { Pagination } from "@/components/shared/pagination";
+import { TableEmptyRow } from "@/components/shared/table-empty-row";
+import { CopyButton } from "@/components/shared/copy-button";
 import { TableLoading } from "@/components/shared/loading";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -29,9 +34,56 @@ const IOC_TYPE_ITEMS = IOC_TYPES.map((t) => ({
 const PAGE_SIZE = 50;
 
 export function IndicatorsPage() {
-  const [offset, setOffset] = useState(0);
-  const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<string>("all");
+  // Search, type and page live in the URL (?search=, ?type=, ?page=):
+  // the header search box links here, and back from a kit returns to
+  // the same view.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const search = searchParams.get("search") ?? "";
+  const typeParam = searchParams.get("type");
+  const typeFilter =
+    typeParam && IOC_TYPES.includes(typeParam as IndicatorType) ? typeParam : "all";
+  const page = Math.max(1, Math.floor(Number(searchParams.get("page"))) || 1);
+  const offset = (page - 1) * PAGE_SIZE;
+
+  const updateParams = useCallback(
+    (changes: Record<string, string | null>) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [key, value] of Object.entries(changes)) {
+            if (value === null || value === "") next.delete(key);
+            else next.set(key, value);
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+  const setOffset = (nextOffset: number) => {
+    const nextPage = Math.floor(nextOffset / PAGE_SIZE) + 1;
+    updateParams({ page: nextPage > 1 ? String(nextPage) : null });
+  };
+
+  // The box updates as you type; the search runs once typing pauses.
+  // Re-seed the box when the URL search changes under us (header
+  // search, back/forward).  Adjust-during-render, not an effect.
+  const [searchInput, setSearchInput] = useState(search);
+  const [prevSearch, setPrevSearch] = useState(search);
+  if (search !== prevSearch) {
+    setPrevSearch(search);
+    setSearchInput(search);
+  }
+  // Push the typed text to the URL once typing settles.  Only a change
+  // in what was *typed* does this, never a URL change from elsewhere.
+  const debouncedInput = useDebouncedValue(searchInput.trim(), 300);
+  const lastDebounced = useRef(debouncedInput);
+  useEffect(() => {
+    if (debouncedInput === lastDebounced.current) return;
+    lastDebounced.current = debouncedInput;
+    if (debouncedInput !== search) updateParams({ search: debouncedInput || null, page: null });
+  }, [debouncedInput, search, updateParams]);
 
   const filterParams = {
     offset,
@@ -39,28 +91,45 @@ export function IndicatorsPage() {
     type_filter: typeFilter === "all" ? undefined : typeFilter as IndicatorType,
   };
 
-  const listQuery = useIndicators(search ? undefined : filterParams);
+  const listQuery = useIndicators(filterParams, !search);
   const searchQuery = useIndicatorSearch(search, filterParams);
   const { data: stats } = useIndicatorStats();
 
-  const data = search ? searchQuery.data : listQuery.data;
-  const isLoading = search ? searchQuery.isLoading : listQuery.isLoading;
+  const active = search ? searchQuery : listQuery;
+  const { data, isLoading } = active;
+  // Rows from the previous search/page stay up while the next loads.
+  const refreshing = active.isFetching && active.isPlaceholderData;
+  const filtered = !!search || typeFilter !== "all";
 
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold tracking-tight">Indicators</h1>
 
       <div className="flex items-center gap-3">
-        <Input
-          placeholder="Search IOCs..."
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setOffset(0); }}
-          className="max-w-sm"
-        />
+        <div className="relative w-full max-w-sm">
+          <Input
+            placeholder="Search indicators…"
+            aria-label="Search indicators"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setSearchInput("");
+            }}
+            className="pr-8"
+          />
+          {refreshing && (
+            <Loader2
+              aria-label="Loading"
+              className="absolute right-2.5 top-2 size-4 animate-spin text-muted-foreground"
+            />
+          )}
+        </div>
         <Select
           items={IOC_TYPE_ITEMS}
           value={typeFilter}
-          onValueChange={(v) => { if (v) { setTypeFilter(v); setOffset(0); } }}
+          onValueChange={(v) => {
+            if (v) updateParams({ type: v === "all" ? null : v, page: null });
+          }}
         >
           <SelectTrigger className="w-48">
             <SelectValue placeholder="Filter type" />
@@ -78,12 +147,25 @@ export function IndicatorsPage() {
       {/* Stats row */}
       {stats && stats.length > 0 && (
         <div className="flex flex-wrap gap-3">
-          {stats.map((s) => (
-            <div key={s.type} className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
-              <span className="text-muted-foreground">{s.type.replace(/_/g, " ")}</span>
-              <span className="font-semibold">{s.count.toLocaleString()}</span>
-            </div>
-          ))}
+          {stats.map((s) => {
+            const selected = typeFilter === s.type;
+            return (
+              <button
+                key={s.type}
+                type="button"
+                aria-pressed={selected}
+                title={selected ? "Show all types" : `Show only ${s.type.replace(/_/g, " ")}`}
+                onClick={() => updateParams({ type: selected ? null : s.type, page: null })}
+                className={cn(
+                  "flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors hover:bg-muted",
+                  selected && "border-primary/60 bg-muted",
+                )}
+              >
+                <span className="text-muted-foreground">{s.type.replace(/_/g, " ")}</span>
+                <span className="font-semibold">{s.count.toLocaleString()}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -107,7 +189,10 @@ export function IndicatorsPage() {
                   <TableRow key={ioc.id}>
                     <TableCell className="whitespace-nowrap"><IocTypeBadge type={ioc.type} /></TableCell>
                     <TableCell className="font-mono text-xs" style={{ maxWidth: 0 }}>
-                      <div className="truncate" title={ioc.value}>{ioc.value}</div>
+                      <div className="flex items-center gap-1">
+                        <div className="truncate" title={ioc.value}>{ioc.value}</div>
+                        <CopyButton value={ioc.value} label="Copy indicator" />
+                      </div>
                       {ioc.context && ioc.context !== "kit_source" && (
                         <div className="text-[10px] text-muted-foreground mt-0.5 truncate">{ioc.context}</div>
                       )}
@@ -123,13 +208,20 @@ export function IndicatorsPage() {
                     </TableCell>
                   </TableRow>
                 ))}
-                {data?.items.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
-                      No indicators found
-                    </TableCell>
-                  </TableRow>
-                )}
+                {data?.items.length === 0 &&
+                  (filtered ? (
+                    <TableEmptyRow
+                      colSpan={5}
+                      title={search ? "No indicators match this search." : "No indicators of this type."}
+                      hint={search ? "Press Esc to clear it." : "Choose All types to see every indicator."}
+                    />
+                  ) : (
+                    <TableEmptyRow
+                      colSpan={5}
+                      title="No indicators yet."
+                      hint="They're extracted automatically as kits are analyzed."
+                    />
+                  ))}
               </TableBody>
             </Table>
           )}
