@@ -28,7 +28,7 @@ from __future__ import annotations
 import enum
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, String
+from sqlalchemy import DateTime, Enum, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from darla.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -55,6 +55,10 @@ class UserRole(enum.StrEnum):
 
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "users"
+    # Matches migration y5u1v2w3x4p6: a named UNIQUE constraint plus a plain
+    # index (``unique=True, index=True`` would declare a unique index
+    # instead, and autogenerate would try to swap one for the other).
+    __table_args__ = (UniqueConstraint("oidc_subject", name="uq_users_oidc_subject"),)
 
     # OIDC ``sub`` claim by default; configurable per IdP via
     # ``PK_OIDC_SUBJECT_CLAIM`` (Entra deployments override to ``oid``
@@ -63,9 +67,7 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # spec-compliant subject value we've seen — Entra ``oid`` is a UUID,
     # Okta uses 20-char IDs, Auth0 uses ``provider|id`` strings up to
     # ~80 chars.
-    oidc_subject: Mapped[str] = mapped_column(
-        String(128), nullable=False, unique=True, index=True,
-    )
+    oidc_subject: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
 
     # Snapshots from the most recent token, refreshed on every login.
     # We store these for UI display and audit-log readability — never

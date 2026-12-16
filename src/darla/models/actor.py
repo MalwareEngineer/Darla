@@ -35,7 +35,7 @@ class Actor(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # default analyst views — they live on only so we don't orphan historical
     # indicator/kit links.
     auto_generated: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default="false", nullable=False
+        Boolean, default=False, server_default="false", nullable=False, index=True
     )
 
     # Relationships

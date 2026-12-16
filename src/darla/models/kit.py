@@ -69,8 +69,18 @@ class Kit(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     parent_kit_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("kits.id", ondelete="CASCADE"), index=True
     )
+    # ``use_alter`` breaks the kits ⇄ investigations FK cycle (root_kit_id
+    # points back here) so metadata can order CREATE/DROP; the name is the
+    # one Postgres gave the constraint, so autogenerate sees no change.
     investigation_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("investigations.id", ondelete="SET NULL"), index=True
+        UUID(as_uuid=True),
+        ForeignKey(
+            "investigations.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="kits_investigation_id_fkey",
+        ),
+        index=True,
     )
     chain_depth: Mapped[int] = mapped_column(Integer, default=0)
     discovery_method: Mapped[str | None] = mapped_column(String(50))
