@@ -379,6 +379,29 @@ def compute_hashes(self, prev_result: dict) -> dict:
         db.close()
 
 
+def apply_content_tlsh(kit, hash_result, content_tlsh: str) -> None:
+    """Make *content_tlsh* the archive kit's TLSH.
+
+    ``compute_hashes`` runs before extraction, so for an archive it can
+    only TLSH the compressed bytes — useless for similarity (two kits
+    differing by one email address land 150+ apart).  Every TLSH
+    consumer reads ``Kit.tlsh``, so the content TLSH replaces it there.
+
+    The HASH analysis result (*hash_result*, may be None) is what the UI
+    shows and what analysts paste into TLSH search, so its ``tlsh``
+    follows ``Kit.tlsh``; the archive's own TLSH is kept once as
+    ``archive_tlsh`` (a re-run must not overwrite it with content).
+    Works on sync and async ORM objects alike: no queries here.
+    """
+    if hash_result is not None:
+        data = dict(hash_result.result_data or {})
+        if "archive_tlsh" not in data:
+            data["archive_tlsh"] = data.get("tlsh")
+        data["tlsh"] = content_tlsh
+        hash_result.result_data = data
+    kit.tlsh = content_tlsh
+
+
 @celery_app.task(
     name="darla.tasks.analysis.extract_archive",
     bind=True,
@@ -397,9 +420,9 @@ def extract_archive(self, prev_result: dict) -> dict:
     # Skip extraction for non-archive files
     filepath = prev_result.get("filepath", "")
     if filepath:
-        archive_extensions = {".zip", ".tar", ".gz", ".tgz", ".bz2", ".rar"}
-        suffixes = {s.lower() for s in Path(filepath).suffixes}
-        if not suffixes & archive_extensions:
+        from darla.analysis.extractor import is_archive_path
+
+        if not is_archive_path(filepath):
             logger.info(
                 "Kit %s is not an archive, skipping extraction", kit_id
             )
@@ -420,6 +443,16 @@ def extract_archive(self, prev_result: dict) -> dict:
 
         extractor = ArchiveExtractor()
         result = extractor.extract(kit.local_path, extract_dir)
+
+        from darla.analysis.hasher import compute_content_tlsh
+
+        content_tlsh = compute_content_tlsh(extract_dir, result.file_list)
+        if content_tlsh:
+            hash_result = db.query(AnalysisResult).filter(
+                AnalysisResult.kit_id == kit.id,
+                AnalysisResult.analysis_type == AnalysisType.HASH,
+            ).first()
+            apply_content_tlsh(kit, hash_result, content_tlsh)
 
         duration = time.time() - start
 

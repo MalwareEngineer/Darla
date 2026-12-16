@@ -1,6 +1,7 @@
 """File hashing — SHA256, MD5, SHA1, and TLSH (optional)."""
 
 import hashlib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,6 +49,71 @@ def compute_hashes(filepath: str | Path, tlsh_min_size: int = 50) -> HashResult:
         tlsh=tlsh_hash,
         file_size=file_size,
     )
+
+
+# Bytes sniffed for a NUL to tell binary members (images, fonts, nested
+# archives) from text.  Same heuristic as ``file``/git's binary check.
+_BINARY_SNIFF_BYTES = 8192
+
+
+def _normalize_member(name: str) -> str:
+    """``./a/b.php`` and ``a\\b.php`` → ``a/b.php`` so archive flavours
+    of the same kit sort (and therefore hash) identically."""
+    name = name.replace("\\", "/")
+    while name.startswith("./"):
+        name = name[2:]
+    return name.lstrip("/")
+
+
+def compute_content_tlsh(
+    root: str | Path,
+    members: Iterable[str],
+    tlsh_min_size: int = 50,
+) -> str | None:
+    """TLSH over the text content of an extracted archive.
+
+    TLSH of a ZIP/TAR/RAR measures compressed bytes, so two kits that
+    differ by one email address are as far apart as unrelated ones.
+    This hashes what the archive *holds* instead: the text members in
+    *members* (paths relative to *root*, as the extractor lists them),
+    read in sorted path order and fed to one TLSH stream.
+
+    Binary members (a NUL byte in the first 8 KiB: images, fonts,
+    nested archives) are skipped — they are compressed noise too.
+    Files in *root* that are not in *members* (derived output that later
+    chain steps write next to the kit, e.g. ``*.deob.js`` or
+    ``_external_js/``) are never read.
+
+    Returns None when TLSH is unavailable or there is too little text.
+    """
+    try:
+        import tlsh
+    except ImportError:
+        return None
+
+    root_path = Path(root).resolve()
+    digest = tlsh.Tlsh()
+    total = 0
+    for name in sorted({_normalize_member(m) for m in members}):
+        path = (root_path / name).resolve()
+        if not path.is_relative_to(root_path) or not path.is_file():
+            continue
+        data = path.read_bytes()
+        if b"\x00" in data[:_BINARY_SNIFF_BYTES]:
+            continue
+        digest.update(data)
+        total += len(data)
+
+    if total < tlsh_min_size:
+        return None
+    try:
+        digest.final()
+        result = digest.hexdigest()
+    except ValueError:
+        return None
+    if not result or result == "TNULL":
+        return None
+    return result
 
 
 def compute_tlsh_distance(hash1: str, hash2: str) -> int | None:
