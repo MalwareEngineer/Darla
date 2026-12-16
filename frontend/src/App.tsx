@@ -17,7 +17,14 @@ function lazyPage<K extends string>(
   load: () => Promise<Record<K, ComponentType>>,
   name: K,
 ) {
-  return lazy(() => load().then((m) => ({ default: m[name] })));
+  return lazy(() =>
+    load().then((m: Record<K, ComponentType> | undefined) =>
+      // When main.tsx's vite:preloadError handler takes over a failed
+      // chunk load it reloads the page, and Vite resolves the import
+      // with undefined.  Stay suspended (spinner) until the reload lands.
+      m ? { default: m[name] } : new Promise<never>(() => {}),
+    ),
+  );
 }
 
 const DashboardPage = lazyPage(() => import("@/pages/dashboard"), "DashboardPage");
