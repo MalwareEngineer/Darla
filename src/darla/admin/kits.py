@@ -115,7 +115,8 @@ async def _backfill_tlsh_impl(kit_ids: list[uuid.UUID], dry_run: bool) -> None:
         if not dry_run:
             await db.commit()
 
-        prefix = "[dry-run] " if dry_run else ""
+        # Escaped: Rich would otherwise eat "[dry-run]" as a markup tag.
+        prefix = r"\[dry-run] " if dry_run else ""
         console.print(
             f"{prefix}archive kits: updated={counts['updated']} "
             f"unchanged={counts['unchanged']} no_text={counts['no_text']} "
