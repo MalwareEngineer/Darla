@@ -1,0 +1,600 @@
+{
+ "score_S": {
+  "kit_id": "a0000000-0000-0000-0000-000000000100",
+  "actors": [
+   {
+    "entity_type": "actor",
+    "entity_id": "a0000000-0000-0000-0000-000000000200",
+    "entity_name": "Actor One",
+    "auto_generated": false,
+    "score": 70.0,
+    "signals": {
+     "total": 79.0,
+     "tlsh": 40.0,
+     "ioc": 30.0,
+     "yara": 9.0,
+     "source_url": 0.0,
+     "redirect_chain": 0.0,
+     "evidence": {
+      "tlsh": [
+       {
+        "kit_id": "a0000000-0000-0000-0000-000000000101",
+        "distance": 10,
+        "tlsh": "T_K1"
+       },
+       {
+        "kit_id": "a0000000-0000-0000-0000-000000000102",
+        "distance": 90,
+        "tlsh": "T_K2"
+       }
+      ],
+      "ioc": [
+       {
+        "type": "telegram_bot_token",
+        "value": "123456:abcdef",
+        "weight": 30.0,
+        "subject_indicator_id": "a0000000-0000-0000-0000-000000001000",
+        "peer_indicator_id": "a0000000-0000-0000-0000-000000001005",
+        "peer_kit_id": "a0000000-0000-0000-0000-000000000101"
+       }
+      ],
+      "yara": [
+       "PhishKit_A"
+      ],
+      "source_url": [],
+      "redirect": []
+     }
+    },
+    "supporting_kit_ids": [
+     "a0000000-0000-0000-0000-000000000101",
+     "a0000000-0000-0000-0000-000000000102"
+    ]
+   }
+  ],
+  "families": [
+   {
+    "entity_type": "family",
+    "entity_id": "a0000000-0000-0000-0000-000000000300",
+    "entity_name": "Family One",
+    "auto_generated": false,
+    "score": 70.0,
+    "signals": {
+     "total": 85.0,
+     "tlsh": 40.0,
+     "ioc": 30.0,
+     "yara": 0.0,
+     "source_url": 10.0,
+     "redirect_chain": 5.0,
+     "evidence": {
+      "tlsh": [
+       {
+        "kit_id": "a0000000-0000-0000-0000-000000000101",
+        "distance": 10,
+        "tlsh": "T_K1"
+       }
+      ],
+      "ioc": [
+       {
+        "type": "telegram_bot_token",
+        "value": "123456:abcdef",
+        "weight": 30.0,
+        "subject_indicator_id": "a0000000-0000-0000-0000-000000001000",
+        "peer_indicator_id": "a0000000-0000-0000-0000-000000001005",
+        "peer_kit_id": "a0000000-0000-0000-0000-000000000101"
+       }
+      ],
+      "yara": [],
+      "source_url": [
+       "attacker.test"
+      ],
+      "redirect": [
+       "relay1.test"
+      ]
+     }
+    },
+    "supporting_kit_ids": [
+     "a0000000-0000-0000-0000-000000000101",
+     "a0000000-0000-0000-0000-000000000103"
+    ]
+   },
+   {
+    "entity_type": "family",
+    "entity_id": "a0000000-0000-0000-0000-000000000301",
+    "entity_name": "Family Two",
+    "auto_generated": false,
+    "score": 5.0,
+    "signals": {
+     "total": 5.0,
+     "tlsh": 0.0,
+     "ioc": 0.0,
+     "yara": 0.0,
+     "source_url": 0.0,
+     "redirect_chain": 5.0,
+     "evidence": {
+      "tlsh": [],
+      "ioc": [],
+      "yara": [],
+      "source_url": [],
+      "redirect": [
+       "relay2.test"
+      ]
+     }
+    },
+    "supporting_kit_ids": [
+     "a0000000-0000-0000-0000-000000000109"
+    ]
+   }
+  ],
+  "campaigns": [
+   {
+    "entity_type": "campaign",
+    "entity_id": "a0000000-0000-0000-0000-000000000400",
+    "entity_name": "Campaign One",
+    "auto_generated": false,
+    "score": 29.0,
+    "signals": {
+     "total": 29.0,
+     "tlsh": 20.0,
+     "ioc": 0.0,
+     "yara": 9.0,
+     "source_url": 0.0,
+     "redirect_chain": 0.0,
+     "evidence": {
+      "tlsh": [
+       {
+        "kit_id": "a0000000-0000-0000-0000-000000000102",
+        "distance": 90,
+        "tlsh": "T_K2"
+       }
+      ],
+      "ioc": [],
+      "yara": [
+       "PhishKit_A"
+      ],
+      "source_url": [],
+      "redirect": []
+     }
+    },
+    "supporting_kit_ids": [
+     "a0000000-0000-0000-0000-000000000102"
+    ]
+   },
+   {
+    "entity_type": "campaign",
+    "entity_id": "a0000000-0000-0000-0000-000000000401",
+    "entity_name": "Campaign Two",
+    "auto_generated": false,
+    "score": 5.0,
+    "signals": {
+     "total": 5.0,
+     "tlsh": 0.0,
+     "ioc": 5.0,
+     "yara": 0.0,
+     "source_url": 0.0,
+     "redirect_chain": 0.0,
+     "evidence": {
+      "tlsh": [],
+      "ioc": [
+       {
+        "type": "domain",
+        "value": "cdn.shared.test",
+        "weight": 5.0,
+        "subject_indicator_id": "a0000000-0000-0000-0000-000000001002",
+        "peer_indicator_id": "a0000000-0000-0000-0000-000000001006",
+        "peer_kit_id": "a0000000-0000-0000-0000-000000000104"
+       }
+      ],
+      "yara": [],
+      "source_url": [],
+      "redirect": []
+     }
+    },
+    "supporting_kit_ids": [
+     "a0000000-0000-0000-0000-000000000104"
+    ]
+   },
+   {
+    "entity_type": "campaign",
+    "entity_id": "a0000000-0000-0000-0000-000000000402",
+    "entity_name": "Campaign Three",
+    "auto_generated": true,
+    "score": 5.0,
+    "signals": {
+     "total": 5.0,
+     "tlsh": 0.0,
+     "ioc": 5.0,
+     "yara": 0.0,
+     "source_url": 0.0,
+     "redirect_chain": 0.0,
+     "evidence": {
+      "tlsh": [],
+      "ioc": [
+       {
+        "type": "domain",
+        "value": "cdn.shared.test",
+        "weight": 5.0,
+        "subject_indicator_id": "a0000000-0000-0000-0000-000000001002",
+        "peer_indicator_id": "a0000000-0000-0000-0000-000000001006",
+        "peer_kit_id": "a0000000-0000-0000-0000-000000000104"
+       }
+      ],
+      "yara": [],
+      "source_url": [],
+      "redirect": []
+     }
+    },
+    "supporting_kit_ids": [
+     "a0000000-0000-0000-0000-000000000104"
+    ]
+   }
+  ],
+  "no_matches_reason": null
+ },
+ "score_K8": {
+  "kit_id": "a0000000-0000-0000-0000-000000000108",
+  "actors": [
+   {
+    "entity_type": "actor",
+    "entity_id": "a0000000-0000-0000-0000-000000000200",
+    "entity_name": "Actor One",
+    "auto_generated": false,
+    "score": 9.0,
+    "signals": {
+     "total": 9.0,
+     "tlsh": 0.0,
+     "ioc": 0.0,
+     "yara": 9.0,
+     "source_url": 0.0,
+     "redirect_chain": 0.0,
+     "evidence": {
+      "tlsh": [],
+      "ioc": [],
+      "yara": [
+       "PhishKit_A"
+      ],
+      "source_url": [],
+      "redirect": []
+     }
+    },
+    "supporting_kit_ids": [
+     "a0000000-0000-0000-0000-000000000102"
+    ]
+   }
+  ],
+  "families": [
+   {
+    "entity_type": "family",
+    "entity_id": "a0000000-0000-0000-0000-000000000300",
+    "entity_name": "Family One",
+    "auto_generated": false,
+    "score": 5.0,
+    "signals": {
+     "total": 5.0,
+     "tlsh": 0.0,
+     "ioc": 0.0,
+     "yara": 0.0,
+     "source_url": 0.0,
+     "redirect_chain": 5.0,
+     "evidence": {
+      "tlsh": [],
+      "ioc": [],
+      "yara": [],
+      "source_url": [],
+      "redirect": [
+       "relay1.test"
+      ]
+     }
+    },
+    "supporting_kit_ids": [
+     "a0000000-0000-0000-0000-000000000103"
+    ]
+   },
+   {
+    "entity_type": "family",
+    "entity_id": "a0000000-0000-0000-0000-000000000301",
+    "entity_name": "Family Two",
+    "auto_generated": false,
+    "score": 5.0,
+    "signals": {
+     "total": 5.0,
+     "tlsh": 0.0,
+     "ioc": 0.0,
+     "yara": 0.0,
+     "source_url": 0.0,
+     "redirect_chain": 5.0,
+     "evidence": {
+      "tlsh": [],
+      "ioc": [],
+      "yara": [],
+      "source_url": [],
+      "redirect": [
+       "relay2.test"
+      ]
+     }
+    },
+    "supporting_kit_ids": [
+     "a0000000-0000-0000-0000-000000000109"
+    ]
+   }
+  ],
+  "campaigns": [
+   {
+    "entity_type": "campaign",
+    "entity_id": "a0000000-0000-0000-0000-000000000400",
+    "entity_name": "Campaign One",
+    "auto_generated": false,
+    "score": 9.0,
+    "signals": {
+     "total": 9.0,
+     "tlsh": 0.0,
+     "ioc": 0.0,
+     "yara": 9.0,
+     "source_url": 0.0,
+     "redirect_chain": 0.0,
+     "evidence": {
+      "tlsh": [],
+      "ioc": [],
+      "yara": [
+       "PhishKit_A"
+      ],
+      "source_url": [],
+      "redirect": []
+     }
+    },
+    "supporting_kit_ids": [
+     "a0000000-0000-0000-0000-000000000102"
+    ]
+   }
+  ],
+  "no_matches_reason": null
+ },
+ "score_K11": {
+  "kit_id": "a0000000-0000-0000-0000-00000000010b",
+  "actors": [],
+  "families": [],
+  "campaigns": [],
+  "no_matches_reason": "signal_overlap_found_but_no_attributed_entities"
+ },
+ "score_K6": {
+  "kit_id": "a0000000-0000-0000-0000-000000000106",
+  "actors": [],
+  "families": [],
+  "campaigns": [],
+  "no_matches_reason": "no_signal_overlap_with_any_analyzed_kit"
+ },
+ "score_missing": {
+  "kit_id": "a0000000-0000-0000-0000-00000000dead",
+  "actors": [],
+  "families": [],
+  "campaigns": [],
+  "no_matches_reason": "kit_not_found"
+ },
+ "suggest_A1": [
+  {
+   "kit_id": "a0000000-0000-0000-0000-000000000100",
+   "source_url": "https://login.attacker.test/a",
+   "sha256": "00000000000000000000000000000000a0000000000000000000000000000100",
+   "score": 70.0,
+   "via_kit_id": "a0000000-0000-0000-0000-000000000101",
+   "signals": {
+    "total": 70.0,
+    "tlsh": 40.0,
+    "ioc": 30.0,
+    "yara": 0.0,
+    "source_url": 0.0,
+    "redirect_chain": 0.0,
+    "evidence": {
+     "tlsh": [
+      {
+       "kit_id": "a0000000-0000-0000-0000-000000000101",
+       "distance": 10,
+       "tlsh": "T_K1"
+      }
+     ],
+     "ioc": [
+      {
+       "type": "telegram_bot_token",
+       "value": "123456:abcdef",
+       "weight": 30.0,
+       "subject_indicator_id": "a0000000-0000-0000-0000-000000001000",
+       "peer_indicator_id": "a0000000-0000-0000-0000-000000001005",
+       "peer_kit_id": "a0000000-0000-0000-0000-000000000101"
+      }
+     ],
+     "yara": [],
+     "source_url": [],
+     "redirect": []
+    }
+   }
+  },
+  {
+   "kit_id": "a0000000-0000-0000-0000-000000000108",
+   "source_url": "https://www.k8.test/",
+   "sha256": "00000000000000000000000000000000a0000000000000000000000000000108",
+   "score": 9.0,
+   "via_kit_id": "a0000000-0000-0000-0000-000000000102",
+   "signals": {
+    "total": 9.0,
+    "tlsh": 0.0,
+    "ioc": 0.0,
+    "yara": 9.0,
+    "source_url": 0.0,
+    "redirect_chain": 0.0,
+    "evidence": {
+     "tlsh": [],
+     "ioc": [],
+     "yara": [
+      "PhishKit_A"
+     ],
+     "source_url": [],
+     "redirect": []
+    }
+   }
+  }
+ ],
+ "suggest_A1_limit1": [
+  {
+   "kit_id": "a0000000-0000-0000-0000-000000000100",
+   "source_url": "https://login.attacker.test/a",
+   "sha256": "00000000000000000000000000000000a0000000000000000000000000000100",
+   "score": 70.0,
+   "via_kit_id": "a0000000-0000-0000-0000-000000000101",
+   "signals": {
+    "total": 70.0,
+    "tlsh": 40.0,
+    "ioc": 30.0,
+    "yara": 0.0,
+    "source_url": 0.0,
+    "redirect_chain": 0.0,
+    "evidence": {
+     "tlsh": [
+      {
+       "kit_id": "a0000000-0000-0000-0000-000000000101",
+       "distance": 10,
+       "tlsh": "T_K1"
+      }
+     ],
+     "ioc": [
+      {
+       "type": "telegram_bot_token",
+       "value": "123456:abcdef",
+       "weight": 30.0,
+       "subject_indicator_id": "a0000000-0000-0000-0000-000000001000",
+       "peer_indicator_id": "a0000000-0000-0000-0000-000000001005",
+       "peer_kit_id": "a0000000-0000-0000-0000-000000000101"
+      }
+     ],
+     "yara": [],
+     "source_url": [],
+     "redirect": []
+    }
+   }
+  }
+ ],
+ "suggest_F1": [
+  {
+   "kit_id": "a0000000-0000-0000-0000-000000000100",
+   "source_url": "https://login.attacker.test/a",
+   "sha256": "00000000000000000000000000000000a0000000000000000000000000000100",
+   "score": 70.0,
+   "via_kit_id": "a0000000-0000-0000-0000-000000000101",
+   "signals": {
+    "total": 70.0,
+    "tlsh": 40.0,
+    "ioc": 30.0,
+    "yara": 0.0,
+    "source_url": 0.0,
+    "redirect_chain": 0.0,
+    "evidence": {
+     "tlsh": [
+      {
+       "kit_id": "a0000000-0000-0000-0000-000000000101",
+       "distance": 10,
+       "tlsh": "T_K1"
+      }
+     ],
+     "ioc": [
+      {
+       "type": "telegram_bot_token",
+       "value": "123456:abcdef",
+       "weight": 30.0,
+       "subject_indicator_id": "a0000000-0000-0000-0000-000000001000",
+       "peer_indicator_id": "a0000000-0000-0000-0000-000000001005",
+       "peer_kit_id": "a0000000-0000-0000-0000-000000000101"
+      }
+     ],
+     "yara": [],
+     "source_url": [],
+     "redirect": []
+    }
+   }
+  },
+  {
+   "kit_id": "a0000000-0000-0000-0000-000000000102",
+   "source_url": "https://www.k2.test/",
+   "sha256": "00000000000000000000000000000000a0000000000000000000000000000102",
+   "score": 36.67,
+   "via_kit_id": "a0000000-0000-0000-0000-000000000101",
+   "signals": {
+    "total": 36.67,
+    "tlsh": 36.67,
+    "ioc": 0.0,
+    "yara": 0.0,
+    "source_url": 0.0,
+    "redirect_chain": 0.0,
+    "evidence": {
+     "tlsh": [
+      {
+       "kit_id": "a0000000-0000-0000-0000-000000000101",
+       "distance": 40,
+       "tlsh": "T_K1"
+      }
+     ],
+     "ioc": [],
+     "yara": [],
+     "source_url": [],
+     "redirect": []
+    }
+   }
+  },
+  {
+   "kit_id": "a0000000-0000-0000-0000-000000000108",
+   "source_url": "https://www.k8.test/",
+   "sha256": "00000000000000000000000000000000a0000000000000000000000000000108",
+   "score": 5.0,
+   "via_kit_id": "a0000000-0000-0000-0000-000000000103",
+   "signals": {
+    "total": 5.0,
+    "tlsh": 0.0,
+    "ioc": 0.0,
+    "yara": 0.0,
+    "source_url": 0.0,
+    "redirect_chain": 5.0,
+    "evidence": {
+     "tlsh": [],
+     "ioc": [],
+     "yara": [],
+     "source_url": [],
+     "redirect": [
+      "relay1.test"
+     ]
+    }
+   }
+  }
+ ],
+ "suggest_C2": [
+  {
+   "kit_id": "a0000000-0000-0000-0000-000000000100",
+   "source_url": "https://login.attacker.test/a",
+   "sha256": "00000000000000000000000000000000a0000000000000000000000000000100",
+   "score": 5.0,
+   "via_kit_id": "a0000000-0000-0000-0000-000000000104",
+   "signals": {
+    "total": 5.0,
+    "tlsh": 0.0,
+    "ioc": 5.0,
+    "yara": 0.0,
+    "source_url": 0.0,
+    "redirect_chain": 0.0,
+    "evidence": {
+     "tlsh": [],
+     "ioc": [
+      {
+       "type": "domain",
+       "value": "cdn.shared.test",
+       "weight": 5.0,
+       "subject_indicator_id": "a0000000-0000-0000-0000-000000001002",
+       "peer_indicator_id": "a0000000-0000-0000-0000-000000001006",
+       "peer_kit_id": "a0000000-0000-0000-0000-000000000104"
+      }
+     ],
+     "yara": [],
+     "source_url": [],
+     "redirect": []
+    }
+   }
+  }
+ ],
+ "suggest_A4": [],
+ "suggest_missing": []
+}
