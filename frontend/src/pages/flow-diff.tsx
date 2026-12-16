@@ -10,6 +10,17 @@ import {
 import { Badge } from "@/components/ui/badge";
 import type { StageRole } from "@/types/api";
 
+// ``items`` on a Select root lets <SelectValue> show the label rather
+// than the raw value ("cred_capture", an investigation UUID).
+const ROLE_FILTER_ITEMS = [
+  { value: "all", label: "All roles" },
+  { value: "bot_check", label: "Bot check" },
+  { value: "interstitial", label: "Interstitial" },
+  { value: "email_gate", label: "Email gate" },
+  { value: "cred_capture", label: "Cred capture" },
+  { value: "decoy", label: "Decoy" },
+];
+
 function verdictColor(v?: string | null): string {
   return (
     {
@@ -55,15 +66,12 @@ export function FlowDiffPage() {
         <SidePicker label="Investigation B" value={b} onChange={(v) => setSide("b", v)} options={options} />
         <div className="space-y-1">
           <label className="text-xs text-muted-foreground">Role</label>
-          <Select value={roleFilter} onValueChange={(v) => v && setRoleFilter(v)}>
+          <Select items={ROLE_FILTER_ITEMS} value={roleFilter} onValueChange={(v) => v && setRoleFilter(v)}>
             <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All roles</SelectItem>
-              <SelectItem value="bot_check">Bot check</SelectItem>
-              <SelectItem value="interstitial">Interstitial</SelectItem>
-              <SelectItem value="email_gate">Email gate</SelectItem>
-              <SelectItem value="cred_capture">Cred capture</SelectItem>
-              <SelectItem value="decoy">Decoy</SelectItem>
+              {ROLE_FILTER_ITEMS.map((r) => (
+                <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
@@ -134,15 +142,18 @@ function SidePicker({
   onChange: (v: string) => void;
   options: { id: string; name?: string }[];
 }) {
+  const items = options.map((o) => ({ value: o.id, label: o.name ?? o.id.slice(0, 8) }));
   return (
     <div className="space-y-1">
       <label className="text-xs text-muted-foreground">{label}</label>
-      <Select value={value} onValueChange={(v) => v && onChange(v)}>
+      {/* ``value || null`` keeps an unset side in Base UI's unselected
+          state so the placeholder shows instead of an empty trigger. */}
+      <Select items={items} value={value || null} onValueChange={(v) => v && onChange(v)}>
         <SelectTrigger className="w-64"><SelectValue placeholder="Select…" /></SelectTrigger>
         <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o.id} value={o.id}>
-              {o.name ?? o.id.slice(0, 8)}
+          {items.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
             </SelectItem>
           ))}
         </SelectContent>
