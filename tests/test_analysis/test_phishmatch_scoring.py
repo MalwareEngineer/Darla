@@ -1,12 +1,12 @@
 """Pure-logic unit tests for the PhishMatch scoring engine.
 
 These tests exercise the signal-combination math and pure helpers without
-touching the database.  The :class:`PhishMatchScorer` is subclassed so
-``_load_kit_signals`` can be replaced with an in-memory lookup, and
-``_score_pair`` is driven directly with stubbed :class:`_KitSignals`.
+touching the database: ``_score_pair`` is driven directly with stubbed
+:class:`_KitSignals` on both sides.
 
-DB-integration coverage (real session + models) lives in the API-layer
-smoke test; here we want fast, deterministic assertions on:
+DB-backed coverage (real session, output pin, query count) lives in
+``test_phishmatch_queries.py``; here we want fast, deterministic
+assertions on:
 
 1. TLSH piecewise-linear decay produces the advertised boundary values.
 2. IOC-type specificity weights compose correctly (telegram bot token
@@ -71,7 +71,7 @@ def _make_subject(
 ):
     kit = _StubKit(tlsh=tlsh, source_url=source_url)
     return PhishMatchScorer._KitSignals(
-        kit=kit,
+        kit_id=kit.id,
         tlsh=tlsh,
         indicators=indicators or [],
         yara_rules=yara_rules or set(),
@@ -88,10 +88,10 @@ def _make_peer(
     yara_rules: set[str] | None = None,
     redirect_hosts: set[str] | None = None,
 ):
-    """Peer kit + pre-loaded signals stashed on the kit for the stubbed loader."""
+    """Peer kit + its pre-loaded signals."""
     kit = _StubKit(tlsh=tlsh, source_url=source_url)
     signals = PhishMatchScorer._KitSignals(
-        kit=kit,
+        kit_id=kit.id,
         tlsh=tlsh,
         indicators=indicators or [],
         yara_rules=yara_rules or set(),
@@ -110,25 +110,14 @@ class _NullSession:
         )
 
 
-class _TestableScorer(PhishMatchScorer):
-    """Overrides the one DB-touching method the math goes through."""
-
-    def __init__(self, signal_map: dict[uuid.UUID, PhishMatchScorer._KitSignals]):
-        super().__init__(db=_NullSession())
-        self._signal_map = signal_map
-
-    def _load_kit_signals(self, kit):  # type: ignore[override]
-        return self._signal_map[kit.id]
-
-
 def _score(
     subject: PhishMatchScorer._KitSignals,
     peers: list[tuple[_StubKit, PhishMatchScorer._KitSignals]],
     target_kit: _StubKit,
 ) -> SignalBreakdown:
     signal_map = {kit.id: sig for kit, sig in peers}
-    scorer = _TestableScorer(signal_map)
-    return scorer._score_pair(subject, target_kit)
+    scorer = PhishMatchScorer(db=_NullSession())
+    return scorer._score_pair(subject, signal_map[target_kit.id])
 
 
 # ---------------------------------------------------------------------------
