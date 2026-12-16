@@ -15,7 +15,20 @@ docker compose exec api alembic upgrade head
 Verify everything is running:
 
 ```bash
-curl http://localhost:8000/api/v1/health
+curl http://localhost:8000/api/v1/health/detail
+# {"status":"ok","services":{"database":{"status":"ok",...},"redis":{"status":"ok",...}}}
+```
+
+Bare `/api/v1/health` is the load-balancer probe: it has no body and returns
+**503 by design in no-auth mode**, so load balancers never route traffic to a
+container running without authentication. Use `/health/detail` (or
+`darla health`) to check service status.
+
+The browser worker runs 3 replicas at roughly 0.6–0.9 GB each. On a laptop
+or a small Docker VM, run one instead:
+
+```bash
+docker compose up -d --scale worker-browser=1
 ```
 
 The default configuration runs in **community / no-auth mode** suitable for
@@ -79,10 +92,11 @@ React + Vite + TailwindCSS dashboard for kit triage, investigation trees, indica
 | `redis` | redis:7-alpine | Cache + Celery result backend |
 | `rabbitmq` | rabbitmq:3.13-management | Celery message broker (management UI at `:15672`) |
 | `api` | darla-api | FastAPI REST API |
-| `worker-analysis` | darla-worker-analysis | Analysis pipeline (prefork, 10 processes) |
-| `worker-downloads` | darla-worker-downloads | Kit downloads (prefork, 4 processes) |
-| `worker-browser` | darla-worker-browser | Camoufox stealth browser (solo pool) |
+| `worker-analysis` | darla-worker-analysis | Analysis pipeline (prefork, 4 processes) |
+| `worker-downloads` | darla-worker-downloads | Kit downloads (prefork, 2 processes) |
+| `worker-browser` | darla-worker-browser | Camoufox stealth browser (solo pool, 3 replicas) |
 | `worker-beat` | darla-worker-beat | Celery beat scheduler + stuck-kit recovery |
+| `egress-proxy` | darla-egress-proxy | SOCKS5 egress guard for the browser worker (opt-in via `PK_BROWSER_EGRESS_PROXY`) |
 | `volume-init` | darla-volume-init | One-shot: hands the kit volumes to the unprivileged runtime user |
 
 ### Volumes
@@ -225,6 +239,10 @@ PK_EXTERNAL_JS_FETCH_MAX_FILES=10
 # Browser rendering
 PK_BROWSER_DOWNLOAD_ENABLED=true
 PK_BROWSER_RENDER_ON_THIN_RESULTS=true
+
+# Logging
+PK_LOG_LEVEL=INFO   # API log level
+PK_SQL_ECHO=false   # log every SQL statement (independent of PK_DEBUG)
 ```
 
 Full settings reference: `src/darla/config.py`
@@ -339,19 +357,24 @@ darla health
 darla worker recover
 ```
 
+The CLI talks to `http://localhost:8000/api/v1`; set `DARLA_API_URL` to use
+another API. (`darla actors ...` and `darla worker ...` reach the database
+and broker directly, so they also need the `PK_*` connection settings.)
+
 ## Development
 
 ### Prerequisites
 
 - Docker + Docker Compose
-- Python 3.12+ (for local dev outside Docker)
-- Node.js 18+ (for frontend)
+- Python 3.12 (for local dev outside Docker; matches the Docker image and CI —
+  `yara-python` has no wheels for newer versions on every platform)
+- Node.js 20.19+ or 22.12+ (for the frontend; required by Vite 8)
 
 ### Local Dev Setup
 
 ```bash
 # Create virtualenv
-python -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate  # or .venv\Scripts\activate on Windows
 
 # Install with all extras
