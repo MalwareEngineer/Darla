@@ -580,9 +580,13 @@ def browser_download_kit(
         if final_url:
             from urllib.parse import unquote
 
-            from darla.models.indicator import Indicator, IndicatorType
+            from darla.models.indicator import IndicatorType
             from darla.models.victim import VictimObservationSource
+            from darla.services.indicator_writer import KitIndicatorWriter
             from darla.services.victim_service import observe_victim_email
+
+            # Idempotent: a re-render of this child must not add copies.
+            indicators = KitIndicatorWriter(db, child_kit.id)
 
             try:
                 fragment = urlparse(final_url).fragment or ""
@@ -601,14 +605,13 @@ def browser_download_kit(
             )
             for match in _frag_email_re.finditer(fragment):
                 addr = match.group(0).lower()
-                db.add(Indicator(
+                indicators.add(
                     type=IndicatorType.EMAIL,
                     value=addr,
                     context="aitm_url_fragment",
                     source_file=final_url[:500],
                     confidence=85,
-                    kit_id=child_kit.id,
-                ))
+                )
                 observe_victim_email(
                     db, child_kit.id, addr,
                     VictimObservationSource.AITM_URL_FRAGMENT,
