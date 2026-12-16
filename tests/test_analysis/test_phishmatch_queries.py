@@ -433,15 +433,19 @@ def _queries_per_request(n: int) -> dict[str, int]:
     return counts
 
 
-# Upper bound per request.  Today's plan: subject kit, subject indicators,
-# subject analysis results, overlap ids, candidate light rows, candidate
-# indicators, candidate analysis results, then entities + junction rows
-# per entity type.  If this needs raising, make sure it's still constant.
-MAX_QUERIES_PER_REQUEST = 14
+# Statements per request.  score_kit: subject kit, subject indicators,
+# subject analysis results, every analyzed kit's (id, tlsh, source_url),
+# indicators matching the subject's, result blobs mentioning the subject's
+# YARA rules / redirect hosts, then junction rows + entities per entity
+# type (3 x 2).  suggest: entity, its member kits, member indicators,
+# member analysis results, the unattributed pool, matching indicators,
+# matching blobs.  Candidates cost no statements of their own.  If one of
+# these has to change, keep it independent of corpus size.
+EXPECTED_QUERIES = {"score_kit": 12, "suggest_actor": 7, "suggest_family": 7}
 
 
 def test_query_count_is_constant_in_corpus_size(fake_tlsh):
     small = _queries_per_request(8)
     large = _queries_per_request(48)
     assert small == large
-    assert max(large.values()) <= MAX_QUERIES_PER_REQUEST, large
+    assert large == EXPECTED_QUERIES

@@ -25,12 +25,12 @@ Design principles:
 2.  **Explainable**: every score includes the *why* — which specific
     indicators / rules / TLSH neighbours drove it.
 3.  **Bounded**: a request issues a fixed number of SQL statements,
-    however many kits are analyzed.  Candidates are narrowed before any
-    signal material is loaded: SQL returns the kits that share an
-    indicator, YARA rule or redirect host with the subject, and one pass
-    over ``(id, tlsh, source_url)`` adds TLSH neighbours and same-domain
-    kits.  Signals for the survivors then load in two bulk queries.  See
-    :meth:`PhishMatchScorer._overlap_kit_ids` for the exactness argument.
+    however many kits are analyzed.  SQL returns only the indicator rows
+    and YARA / redirect blobs that can match the subject's, and one pass
+    over every analyzed kit's ``(id, tlsh, source_url)`` adds TLSH
+    neighbours and same-domain kits.  Those kits are the candidates, and
+    they are scored from those rows alone.  See
+    :meth:`PhishMatchScorer._matching_signal_rows` for why that is exact.
 4.  **Weight-tunable**: see ``DEFAULT_WEIGHTS`` — knobs live here so we
     can iterate on the signal without touching callers.
 """
@@ -46,7 +46,7 @@ from functools import cached_property
 from typing import Any, Literal, Protocol
 from urllib.parse import urlparse
 
-from sqlalchemy import Text, and_, cast, func, or_, select, union
+from sqlalchemy import Text, and_, cast, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
 from darla.analysis.hasher import compute_tlsh_distance
@@ -242,30 +242,34 @@ class PhishMatchScorer:
         # common factor in every candidate comparison.
         subject = self._load_signals([kit])[kit.id]
 
-        # Narrow every other analyzed kit to those that can score above
-        # zero against the subject, load their signals in bulk, and
-        # compute a per-kit score.  Then group by the entities attached to
-        # each kit.  This lets us report the specific supporting kits per
-        # entity candidate.
+        # For each candidate kit (any analyzed kit not == subject), compute
+        # a per-kit score.  Then group by the entities attached to that
+        # kit.  This lets us report the specific supporting kits per
+        # entity candidate.  Only kits that can score above zero are
+        # scored, and only from the signal rows that can match the
+        # subject's (see ``_matching_signal_rows``).
         others = self.db.execute(
             select(*_KIT_COLUMNS).where(
                 Kit.id != kit.id,
                 Kit.status == KitStatus.ANALYZED,
             )
         ).all()
-        overlap = self._overlap_kit_ids([subject])
+        indicators, blobs = self._matching_signal_rows([subject])
+        matched = indicators.keys() | {kid for kid, _ in blobs}
         roots = {subject.source_root} if subject.source_root else set()
-        candidates = [
-            other for other in others
-            if other.id in overlap
-            or _shares_root(other.source_url, roots)
-            or _tlsh_near(subject.tlsh, other.tlsh)
-        ]
-        candidate_signals = self._load_signals(candidates)
 
         per_kit_scores: dict[uuid.UUID, tuple[float, SignalBreakdown]] = {}
-        for other in candidates:
-            breakdown = self._score_pair(subject, candidate_signals[other.id])
+        for other in others:
+            root = _matching_root(other.source_url, roots)
+            if not (
+                other.id in matched
+                or root
+                or _tlsh_near(subject.tlsh, other.tlsh)
+            ):
+                continue
+            breakdown = self._score_pair(
+                subject, _signals_for(other, indicators, blobs, root),
+            )
             if breakdown.total() <= 0:
                 continue
             per_kit_scores[other.id] = (breakdown.total(), breakdown)
@@ -321,30 +325,23 @@ class PhishMatchScorer:
                 ~Kit.id.in_(attributed_kit_ids),
             )
         ).all()
-        overlap = self._overlap_kit_ids(members)
-        candidates = []
-        tlsh_near: dict[uuid.UUID, set[int]] = {}
-        for subject_kit in subject_pool:
-            near = member_index.tlsh_near(subject_kit.tlsh)
-            if (
-                near
-                or subject_kit.id in overlap
-                or _shares_root(subject_kit.source_url, member_index.roots)
-            ):
-                candidates.append(subject_kit)
-                tlsh_near[subject_kit.id] = near
-        candidate_signals = self._load_signals(candidates)
+        indicators, blobs = self._matching_signal_rows(members)
+        matched = indicators.keys() | {kid for kid, _ in blobs}
 
         suggestions: list[dict[str, Any]] = []
-        for subject_kit in candidates:
-            subject = candidate_signals[subject_kit.id]
+        for subject_kit in subject_pool:
+            near = member_index.tlsh_near(subject_kit.tlsh)
+            root = _matching_root(subject_kit.source_url, member_index.roots)
+            if not (near or root or subject_kit.id in matched):
+                continue
+            subject = _signals_for(subject_kit, indicators, blobs, root)
             best_score = 0.0
             best_breakdown: SignalBreakdown | None = None
             best_via_kit: uuid.UUID | None = None
             # A member that shares no signal scores 0 and can never be
             # best, so only the sharing ones are scored — in member order,
             # which keeps the first-best-wins tie-break.
-            sharing = member_index.sharing(subject) | tlsh_near[subject_kit.id]
+            sharing = member_index.sharing(subject) | near
             for i in sorted(sharing):
                 breakdown = self._score_pair(subject, members[i])
                 if breakdown.total() > best_score:
@@ -396,6 +393,7 @@ class PhishMatchScorer:
         for row in self.db.execute(
             select(Indicator.kit_id, Indicator.id, Indicator.type, Indicator.value)
             .where(Indicator.kit_id.in_(ids))
+            .order_by(*self._row_order(Indicator.__table__.name))
         ):
             indicators[row.kit_id].append(row)
 
@@ -413,39 +411,53 @@ class PhishMatchScorer:
             blobs.setdefault((row.kit_id, row.analysis_type), row.result_data)
 
         return {
-            k.id: PhishMatchScorer._KitSignals(
-                kit_id=k.id,
-                tlsh=k.tlsh,
-                indicators=indicators.get(k.id, []),
-                yara_rules=_yara_rules(blobs.get((k.id, AnalysisType.YARA_SCAN))),
-                source_root=_registered_domain(k.source_url),
-                redirect_hosts=_redirect_hosts(
-                    blobs.get((k.id, AnalysisType.REDIRECT_CHAIN)),
-                ),
-            )
+            k.id: _signals_for(k, indicators, blobs, _registered_domain(k.source_url))
             for k in kits
         }
 
-    def _overlap_kit_ids(self, anchors: Iterable[_KitSignals]) -> set[uuid.UUID]:
-        """Kits sharing an indicator, YARA rule or redirect host with ``anchors``.
+    def _row_order(self, table_name: str) -> list[Any]:
+        """ORDER BY for a table's physical row order, where the dialect has one.
 
-        One statement, a UNION of up to three selects.  The ids feed the
-        candidate prefilter; the caller still scores every candidate in
-        Python, so this only has to be a *superset* of the kits Python
-        would match on these three signals:
+        A kit can hold several indicators with the same ``(type,
+        lower(value))`` key (IOC dedup is case-sensitive).  Which one is
+        reported as ``subject_indicator_id`` / ``peer_indicator_id``, and
+        the order of IOC evidence, follow the order a kit's rows arrive
+        in.  The old per-kit ``WHERE kit_id = ?`` query got them in
+        physical order (index scan on ``kit_id``); a bulk query's plan
+        doesn't promise that (SQLite may walk ``(type, value)`` instead),
+        so it is asked for explicitly: ``ctid`` on Postgres, ``rowid`` on
+        SQLite.
+        """
+        column = {"postgresql": "ctid", "sqlite": "rowid"}.get(
+            self.db.get_bind().dialect.name,
+        )
+        return [literal_column(f"{table_name}.{column}")] if column else []
 
-        - Indicators: ``type`` equality and ``lower(value)`` in the
-          anchors' lower-cased values — the key ``_index_indicators``
-          builds.
-        - YARA rules and redirect hosts: substring match against the
-          result blob cast to text (case-insensitive for hosts, which
-          Python lower-cases).  A rule name or hostname that Python finds
-          in the blob appears verbatim in its JSON text.
+    def _matching_signal_rows(
+        self, anchors: Iterable[_KitSignals],
+    ) -> tuple[dict[uuid.UUID, list[Any]], dict[tuple[uuid.UUID, AnalysisType], Any]]:
+        """Signal rows, from any kit, that can match a signal of ``anchors``.
 
-        TLSH distance and registered domain are checked in Python against
-        every analyzed kit, so they are exact.
+        Two statements, however many kits:
 
-        Where the SQL could miss a kit Python would match (accepted):
+        - Indicator rows with an anchor's ``type`` and ``lower(value)`` —
+          the key ``_index_indicators`` builds.
+        - YARA_SCAN blobs that mention one of the anchors' rule names, and
+          REDIRECT_CHAIN blobs that mention one of their hosts (substring
+          of the blob cast to text, case-insensitive for hosts, which
+          Python lower-cases).  A rule name or hostname Python extracts
+          from a blob appears verbatim in its JSON text.
+
+        Returns ``(indicators by kit, blobs by (kit, type))`` in the shape
+        ``_signals_for`` takes.  A candidate built from these rows scores
+        exactly as one built from all of its rows: every signal compares a
+        candidate against an anchor, so a row that matches no anchor
+        contributes nothing, and a candidate's rows for one key keep their
+        relative order (``peer_indicator_id`` is still the first of them).
+        The kits these rows belong to, plus TLSH neighbours and same-domain
+        kits found in Python, are the candidate set.
+
+        Where the SQL could miss a row Python would match (accepted):
 
         - Indicator values whose lower-casing differs between Python's
           ``str.lower()`` and the database's ``lower()``.  ASCII is
@@ -465,18 +477,25 @@ class PhishMatchScorer:
             rules |= anchor.yara_rules
             hosts |= anchor.redirect_hosts
 
-        blob = cast(AnalysisResult.result_data, Text)
-        selects = []
+        indicators: dict[uuid.UUID, list[Any]] = defaultdict(list)
         if keys_by_type:
-            selects.append(select(Indicator.kit_id).where(or_(*(
-                and_(
-                    Indicator.type == ind_type,
-                    func.lower(Indicator.value).in_(sorted(values)),
-                )
-                for ind_type, values in keys_by_type.items()
-            ))))
+            for row in self.db.execute(
+                select(Indicator.kit_id, Indicator.id, Indicator.type, Indicator.value)
+                .where(or_(*(
+                    and_(
+                        Indicator.type == ind_type,
+                        func.lower(Indicator.value).in_(sorted(values)),
+                    )
+                    for ind_type, values in keys_by_type.items()
+                )))
+                .order_by(*self._row_order(Indicator.__table__.name))
+            ):
+                indicators[row.kit_id].append(row)
+
+        blob = cast(AnalysisResult.result_data, Text)
+        mentions = []
         if rules:
-            selects.append(select(AnalysisResult.kit_id).where(
+            mentions.append(and_(
                 AnalysisResult.analysis_type == AnalysisType.YARA_SCAN,
                 or_(*(
                     blob.contains(str(rule), autoescape=True)
@@ -484,16 +503,24 @@ class PhishMatchScorer:
                 )),
             ))
         if hosts:
-            selects.append(select(AnalysisResult.kit_id).where(
+            mentions.append(and_(
                 AnalysisResult.analysis_type == AnalysisType.REDIRECT_CHAIN,
                 or_(*(
                     blob.icontains(host, autoescape=True) for host in sorted(hosts)
                 )),
             ))
-        if not selects:
-            return set()
-        stmt = selects[0] if len(selects) == 1 else union(*selects)
-        return set(self.db.scalars(stmt))
+        blobs: dict[tuple[uuid.UUID, AnalysisType], Any] = {}
+        if mentions:
+            for row in self.db.execute(
+                select(
+                    AnalysisResult.kit_id,
+                    AnalysisResult.analysis_type,
+                    AnalysisResult.result_data,
+                ).where(or_(*mentions))
+            ):
+                blobs.setdefault((row.kit_id, row.analysis_type), row.result_data)
+
+        return indicators, blobs
 
     def _score_pair(
         self, subject: _KitSignals, other: _KitSignals
@@ -729,17 +756,19 @@ def _tlsh_near(subject_tlsh: str | None, other_tlsh: str | None) -> bool:
     return _tlsh_points(compute_tlsh_distance(subject_tlsh, other_tlsh)) > 0
 
 
-def _shares_root(url: str | None, roots: Iterable[str] | dict[str, Any]) -> bool:
-    """``_registered_domain(url) in roots``, with a cheap pre-check.
+def _matching_root(url: str | None, roots: Iterable[str] | dict[str, Any]) -> str | None:
+    """``_registered_domain(url)`` if it is one of ``roots``, else ``None``.
 
     Parsing every analyzed kit's URL costs ~2 us each.  With one root (the
     ``score_kit`` case) a substring test rules out almost every URL first:
     the lower-cased host, and so its registered domain, is a substring of
     the lower-cased URL — unless the URL contains a tab or newline, which
     ``urlsplit`` deletes before parsing, so those always get the full parse.
+    A candidate's domain only matters when it equals an anchor's, so
+    ``None`` stands in for every other domain.
     """
     if not roots or not url:
-        return False
+        return None
     if len(roots) == 1:
         (root,) = roots
         lowered = url.lower()
@@ -749,8 +778,26 @@ def _shares_root(url: str | None, roots: Iterable[str] | dict[str, Any]) -> bool
             and "\r" not in lowered
             and "\n" not in lowered
         ):
-            return False
-    return _registered_domain(url) in roots
+            return None
+    domain = _registered_domain(url)
+    return domain if domain in roots else None
+
+
+def _signals_for(
+    kit: _KitLike,
+    indicators: dict[uuid.UUID, list[Any]],
+    blobs: dict[tuple[uuid.UUID, AnalysisType], Any],
+    source_root: str | None,
+) -> PhishMatchScorer._KitSignals:
+    """Assemble one kit's signals from bulk-loaded rows."""
+    return PhishMatchScorer._KitSignals(
+        kit_id=kit.id,
+        tlsh=kit.tlsh,
+        indicators=indicators.get(kit.id, []),
+        yara_rules=_yara_rules(blobs.get((kit.id, AnalysisType.YARA_SCAN))),
+        source_root=source_root,
+        redirect_hosts=_redirect_hosts(blobs.get((kit.id, AnalysisType.REDIRECT_CHAIN))),
+    )
 
 
 def _yara_rules(result_data: Any) -> set[str]:
