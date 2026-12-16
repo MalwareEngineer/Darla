@@ -8,6 +8,19 @@ import { AuthProvider } from "@/auth/AuthProvider";
 import { App } from "./App";
 import "./index.css";
 
+// Route pages load as hashed chunks (see App.tsx).  After a redeploy, a
+// tab still running the old entry asks for chunk names that no longer
+// exist; reload once to pick up the new build instead of a blank page.
+// The timestamp guard stops a reload loop if the chunk is truly gone.
+window.addEventListener("vite:preloadError", (event) => {
+  const key = "darla:chunk-reload-at";
+  const last = Number(sessionStorage.getItem(key) ?? 0);
+  if (Date.now() - last < 10_000) return;
+  sessionStorage.setItem(key, String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

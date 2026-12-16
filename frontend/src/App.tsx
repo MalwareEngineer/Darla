@@ -1,29 +1,53 @@
+import { lazy, type ComponentType } from "react";
 import { Routes, Route } from "react-router-dom";
 import { Shell } from "@/components/layout/shell";
 import { AuthCallback } from "@/auth/Callback";
 import { AuthGate } from "@/auth/AuthGate";
-import { DashboardPage } from "@/pages/dashboard";
-import { KitsPage } from "@/pages/kits";
-import { KitDetailPage } from "@/pages/kit-detail";
-import { InvestigationsPage } from "@/pages/investigations";
-import { InvestigationDetailPage } from "@/pages/investigation-detail";
-import { IndicatorsPage } from "@/pages/indicators";
-import { ActorsPage } from "@/pages/actors";
-import { ActorDetailPage } from "@/pages/actor-detail";
-import { CampaignsPage } from "@/pages/campaigns";
-import { CampaignDetailPage } from "@/pages/campaign-detail";
-import { FamiliesPage } from "@/pages/families";
-import { FamilyDetailPage } from "@/pages/family-detail";
-import { PhishDiffPage } from "@/pages/phish-diff";
-import { StageDetailPage } from "@/pages/stage-detail";
-import { FlowDiffPage } from "@/pages/flow-diff";
-import { StageClustersPage } from "@/pages/stage-clusters";
-import { YaraPage } from "@/pages/yara";
-import { PhishMatchPage } from "@/pages/phish-match";
-import { PhishMatchInboxPage } from "@/pages/phish-match-inbox";
-import { PhishPrintPage } from "@/pages/phishprint";
-import { VictimDetailPage } from "@/pages/victim-detail";
 import { UnauthorizedPage } from "@/pages/unauthorized";
+
+// Route pages are code-split: each one is its own chunk, fetched the
+// first time its route renders, so the entry bundle doesn't carry
+// recharts, CodeMirror or the diff viewer.  The Suspense boundary is
+// in <Shell>.  The auth routes (callback, unauthorized), AuthGate and
+// the Shell stay eager so the sign-in flow never waits on a chunk.
+//
+// Pages use named exports; React.lazy wants a module whose default
+// export is the component, so adapt by name.
+function lazyPage<K extends string>(
+  load: () => Promise<Record<K, ComponentType>>,
+  name: K,
+) {
+  return lazy(() =>
+    load().then((m: Record<K, ComponentType> | undefined) =>
+      // When main.tsx's vite:preloadError handler takes over a failed
+      // chunk load it reloads the page, and Vite resolves the import
+      // with undefined.  Stay suspended (spinner) until the reload lands.
+      m ? { default: m[name] } : new Promise<never>(() => {}),
+    ),
+  );
+}
+
+const DashboardPage = lazyPage(() => import("@/pages/dashboard"), "DashboardPage");
+const KitsPage = lazyPage(() => import("@/pages/kits"), "KitsPage");
+const KitDetailPage = lazyPage(() => import("@/pages/kit-detail"), "KitDetailPage");
+const InvestigationsPage = lazyPage(() => import("@/pages/investigations"), "InvestigationsPage");
+const InvestigationDetailPage = lazyPage(() => import("@/pages/investigation-detail"), "InvestigationDetailPage");
+const IndicatorsPage = lazyPage(() => import("@/pages/indicators"), "IndicatorsPage");
+const ActorsPage = lazyPage(() => import("@/pages/actors"), "ActorsPage");
+const ActorDetailPage = lazyPage(() => import("@/pages/actor-detail"), "ActorDetailPage");
+const CampaignsPage = lazyPage(() => import("@/pages/campaigns"), "CampaignsPage");
+const CampaignDetailPage = lazyPage(() => import("@/pages/campaign-detail"), "CampaignDetailPage");
+const FamiliesPage = lazyPage(() => import("@/pages/families"), "FamiliesPage");
+const FamilyDetailPage = lazyPage(() => import("@/pages/family-detail"), "FamilyDetailPage");
+const PhishDiffPage = lazyPage(() => import("@/pages/phish-diff"), "PhishDiffPage");
+const StageDetailPage = lazyPage(() => import("@/pages/stage-detail"), "StageDetailPage");
+const FlowDiffPage = lazyPage(() => import("@/pages/flow-diff"), "FlowDiffPage");
+const StageClustersPage = lazyPage(() => import("@/pages/stage-clusters"), "StageClustersPage");
+const YaraPage = lazyPage(() => import("@/pages/yara"), "YaraPage");
+const PhishMatchPage = lazyPage(() => import("@/pages/phish-match"), "PhishMatchPage");
+const PhishMatchInboxPage = lazyPage(() => import("@/pages/phish-match-inbox"), "PhishMatchInboxPage");
+const PhishPrintPage = lazyPage(() => import("@/pages/phishprint"), "PhishPrintPage");
+const VictimDetailPage = lazyPage(() => import("@/pages/victim-detail"), "VictimDetailPage");
 
 export function App() {
   return (
