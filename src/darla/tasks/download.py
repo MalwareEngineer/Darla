@@ -131,11 +131,15 @@ def download_kit(
                 # Without this, OAuth-extracted emails were lost as
                 # stand-alone IOCs (only buried inside the
                 # OAUTH_AUTHORIZE result_data dict).
-                from darla.models.indicator import Indicator, IndicatorType
+                from darla.models.indicator import IndicatorType
                 from darla.models.victim import VictimObservationSource
+                from darla.services.indicator_writer import KitIndicatorWriter
                 from darla.services.victim_service import (
                     observe_victim_email,
                 )
+
+                # Idempotent: this runs again on every re-analysis.
+                indicators = KitIndicatorWriter(db, kit.id)
 
                 _email_sources = [
                     (
@@ -152,14 +156,13 @@ def download_kit(
                 for email_val, ioc_context, victim_source in _email_sources:
                     if not email_val or "@" not in email_val:
                         continue
-                    db.add(Indicator(
+                    indicators.add(
                         type=IndicatorType.EMAIL,
                         value=email_val.lower(),
                         context=ioc_context,
                         source_file=kit.source_url[:500],
                         confidence=85,
-                        kit_id=kit.id,
-                    ))
+                    )
                     observe_victim_email(
                         db, kit.id, email_val, victim_source,
                     )

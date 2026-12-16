@@ -92,6 +92,12 @@ def parse_eml(self, prev_result: dict) -> dict:
 
         eml_iocs_added = 0
 
+        # Every indicator this step writes goes through the writer, so a
+        # re-run (Reanalyze, recovery restart) doesn't add a second copy.
+        from darla.services.indicator_writer import KitIndicatorWriter
+
+        indicators = KitIndicatorWriter(db, kit.id)
+
         # Guard: skip if EML header IOCs already exist (reanalysis / retry)
         _has_eml_iocs = db.query(Indicator.id).filter(
             Indicator.kit_id == kit.id,
@@ -111,22 +117,20 @@ def parse_eml(self, prev_result: dict) -> dict:
                 sender_domain = email_match.group(2).lower()
                 sender_root = extract_root_domain(sender_domain)
                 if sender_root not in BENIGN_DOMAINS:
-                    db.add(Indicator(
+                    indicators.add(
                         type=IndicatorType.EMAIL,
                         value=sender_email,
                         context="eml_from_header",
                         source_file=filepath,
                         confidence=90,
-                        kit_id=kit.id,
-                    ))
-                    db.add(Indicator(
+                    )
+                    indicators.add(
                         type=IndicatorType.DOMAIN,
                         value=sender_domain,
                         context="eml_sender_domain",
                         source_file=filepath,
                         confidence=90,
-                        kit_id=kit.id,
-                    ))
+                    )
                     eml_iocs_added += 2
 
             # Return-Path domain
@@ -136,14 +140,13 @@ def parse_eml(self, prev_result: dict) -> dict:
                 rp_domain = rp_match.group(1).lower()
                 rp_root = extract_root_domain(rp_domain)
                 if rp_root not in BENIGN_DOMAINS and rp_domain != sender_domain:
-                    db.add(Indicator(
+                    indicators.add(
                         type=IndicatorType.DOMAIN,
                         value=rp_domain,
                         context="eml_return_path",
                         source_file=filepath,
                         confidence=85,
-                        kit_id=kit.id,
-                    ))
+                    )
                     eml_iocs_added += 1
 
             # Recipient addresses (To/Cc/Bcc) — emit Indicator rows
@@ -173,14 +176,13 @@ def parse_eml(self, prev_result: dict) -> dict:
                     if not addr or "@" not in addr:
                         continue
                     addr_lower = addr.strip().lower()
-                    db.add(Indicator(
+                    indicators.add(
                         type=IndicatorType.EMAIL,
                         value=addr_lower,
                         context=ioc_context,
                         source_file=filepath,
                         confidence=90,
-                        kit_id=kit.id,
-                    ))
+                    )
                     observe_victim_email(
                         db, kit.id, addr_lower, victim_source,
                     )
@@ -199,14 +201,13 @@ def parse_eml(self, prev_result: dict) -> dict:
                                   "172.2", "172.30.", "172.31.")):
                     continue
                 seen_ips.add(ip)
-                db.add(Indicator(
+                indicators.add(
                     type=IndicatorType.IP_ADDRESS,
                     value=ip,
                     context="eml_received_header",
                     source_file=filepath,
                     confidence=80,
-                    kit_id=kit.id,
-                ))
+                )
                 eml_iocs_added += 1
 
         if eml_iocs_added:
@@ -244,14 +245,13 @@ def parse_eml(self, prev_result: dict) -> dict:
 
             for url in svg_result.all_urls:
                 svg_urls_found += 1
-                db.add(Indicator(
+                indicators.add(
                     type=IndicatorType.URL,
                     value=url[:500],
                     context="svg_script_reference",
                     source_file=str(p),
                     confidence=85,
-                    kit_id=kit.id,
-                ))
+                )
 
         if svg_inspected:
             logger.info(

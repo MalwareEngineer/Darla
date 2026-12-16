@@ -853,17 +853,20 @@ def extract_iocs(self, prev_result: dict) -> dict:
                 result.iocs.extend(network_iocs)
                 result.iocs = extractor._deduplicate(result.iocs)
 
-        # Store file-based indicators
+        # Store file-based indicators.  Every indicator write in this step
+        # goes through the writer, so a re-run (Reanalyze, a recovery
+        # restart, a redelivered task) doesn't add a second copy.
+        from darla.services.indicator_writer import KitIndicatorWriter
+
+        indicators = KitIndicatorWriter(db, kit.id)
         for ioc in result.iocs:
-            indicator = Indicator(
+            indicators.add(
                 type=ioc.type,
                 value=ioc.value,
                 context=ioc.context,
                 source_file=ioc.source_file,
                 confidence=ioc.confidence,
-                kit_id=kit.id,
             )
-            db.add(indicator)
 
         # ------------------------------------------------------------------
         # Network-layer IOC extraction
@@ -917,15 +920,14 @@ def extract_iocs(self, prev_result: dict) -> dict:
                 ).first()
                 if existing:
                     continue
-            db.add(Indicator(
+            if indicators.add(
                 type=IndicatorType.DOMAIN,
                 value=domain,
                 context="redirect_chain" if redirect_chain else "source_url",
                 source_file=None,
                 confidence=95,
-                kit_id=kit.id,
-            ))
-            network_iocs_added += 1
+            ):
+                network_iocs_added += 1
 
         # Resolve IP from the kit's final destination (or source URL)
         resolve_target = final_url or kit.source_url
@@ -951,15 +953,13 @@ def extract_iocs(self, prev_result: dict) -> dict:
                                 Indicator.value == ip,
                                 Kit.investigation_id == kit.investigation_id,
                             ).first()
-                        if not existing_ip:
-                            db.add(Indicator(
-                                type=IndicatorType.IP_ADDRESS,
-                                value=ip,
-                                context=f"dns_resolution:{target_host}",
-                                source_file=None,
-                                confidence=95,
-                                kit_id=kit.id,
-                            ))
+                        if not existing_ip and indicators.add(
+                            type=IndicatorType.IP_ADDRESS,
+                            value=ip,
+                            context=f"dns_resolution:{target_host}",
+                            source_file=None,
+                            confidence=95,
+                        ):
                             network_iocs_added += 1
             except Exception as e:
                 logger.debug("DNS resolution failed for %s: %s", resolve_target, e)
@@ -983,15 +983,13 @@ def extract_iocs(self, prev_result: dict) -> dict:
                 ).first()
 
             if not existing_source:
-                source_indicator = Indicator(
+                indicators.add(
                     type=IndicatorType.SOURCE_URL,
                     value=kit.source_url,
                     context="kit_source",
                     source_file=None,
                     confidence=100,
-                    kit_id=kit.id,
                 )
-                db.add(source_indicator)
                 added_source_url = True
 
         from darla.analysis.patterns import PATTERN_VERSION
