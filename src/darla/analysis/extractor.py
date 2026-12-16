@@ -1,9 +1,34 @@
 """Archive extraction with security protections."""
 
 import tarfile
+import tempfile
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from darla.analysis.hasher import compute_content_tlsh
+
+# Suffixes ``extract_archive`` treats as archives (any suffix, so
+# ``kit.tar.gz`` matches via ``.gz``).
+ARCHIVE_EXTENSIONS = frozenset({".zip", ".tar", ".gz", ".tgz", ".bz2", ".rar"})
+
+
+def is_archive_path(path: str | Path) -> bool:
+    """True when *path* has an archive suffix — the kits that get a
+    content TLSH instead of a TLSH of their file bytes."""
+    return bool({s.lower() for s in Path(path).suffixes} & ARCHIVE_EXTENSIONS)
+
+
+def archive_content_tlsh(archive_path: str | Path) -> str | None:
+    """Content TLSH of *archive_path*, as ``extract_archive`` stores it.
+
+    Extracts into a throwaway directory (never the kit's extract dir,
+    which holds derived files from later chain steps) and hashes the
+    members.  Used to backfill kits analyzed before content TLSH.
+    """
+    with tempfile.TemporaryDirectory(prefix="darla-tlsh-") as tmp:
+        result = ArchiveExtractor().extract(str(archive_path), tmp)
+        return compute_content_tlsh(tmp, result.file_list)
 
 
 @dataclass

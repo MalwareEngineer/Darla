@@ -10,6 +10,7 @@ command tree::
     darla-admin monitored-domain list
     darla-admin victim reload --source <csv>
     darla-admin audit recent --since 7d --user cli:ops
+    darla-admin kit backfill-tlsh --dry-run
 
 Registered as a console script in ``pyproject.toml`` so it's on the
 container's PATH after ``pip install``.
@@ -19,7 +20,7 @@ from __future__ import annotations
 
 import typer
 
-from darla.admin import audit, monitored_domains, users, victims
+from darla.admin import audit, kits, monitored_domains, users, victims
 
 app = typer.Typer(
     name="darla-admin",
@@ -36,6 +37,7 @@ app.add_typer(users.app, name="user")
 app.add_typer(monitored_domains.app, name="monitored-domain")
 app.add_typer(victims.app, name="victim")
 app.add_typer(audit.app, name="audit")
+app.add_typer(kits.app, name="kit")
 
 
 if __name__ == "__main__":
