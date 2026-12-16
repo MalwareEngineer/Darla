@@ -5,11 +5,17 @@ from urllib.parse import urlparse
 
 # Increment when patterns, allowlists, or extraction logic change.
 # Used to identify kits that need re-analysis after updates.
-PATTERN_VERSION = 5
+PATTERN_VERSION = 6
 
 # ---------- Email addresses ----------
+# Every repetition is bounded (RFC 5321/1035 maxima: 64-char local part,
+# 253-char domain, 63-char label) so matching is linear.  The unbounded
+# ``[...]+@`` form backtracked quadratically on long runs with no ``@`` —
+# a padded one-line kit file could stall extract_iocs past its time limit.
+# Valid addresses match exactly as before; a longer run before ``@``
+# yields its last 64 characters.
 EMAIL_PATTERN = re.compile(
-    r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}",
+    r"[a-zA-Z0-9._%+\-]{1,64}@[a-zA-Z0-9.\-]{1,253}\.[a-zA-Z]{2,63}",
     re.IGNORECASE,
 )
 EMAIL_EXCLUSIONS = {
