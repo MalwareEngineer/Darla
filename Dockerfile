@@ -14,6 +14,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN groupadd --gid 10001 darla && \
     useradd --uid 10001 --gid darla --create-home --shell /usr/sbin/nologin darla
 
+# A first build downloads everything at once (the browser image fetches a
+# ~1 GB browser alongside these installs).  pip's default 15 s read timeout
+# then makes it silently skip index pages and fail with ResolutionImpossible.
+ENV PIP_DEFAULT_TIMEOUT=120
+
 # Dependencies first, against a stub package, so editing src/ reuses this
 # layer instead of reinstalling (and recompiling yara/tlsh) on every build.
 COPY pyproject.toml .

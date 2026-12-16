@@ -172,11 +172,11 @@ VITE_OIDC_CLIENT_ID=<darla-spa-client-id>
 VITE_OIDC_API_SCOPE=api://<darla-api-client-id>/access_as_user
 ```
 
-Restart the stack:
+Rebuild and restart the stack (the UI bakes `VITE_*` values in at build
+time, so it must be rebuilt; under `make dev`, restart that instead):
 
 ```bash
-docker compose up -d
-cd frontend && npm run dev   # restart, not just hot-reload — Vite env vars only re-read on cold start
+make
 ```
 
 ## Step 5 — Verify
@@ -282,8 +282,8 @@ common causes:
 The frontend isn't sending the Authorization header. Common causes:
 
 1. `VITE_AUTH_ENABLED` is `false` (or unset) — the SPA never asks for a
-   token. Set it to `true` and **restart** `npm run dev` (env vars only
-   re-read on cold start).
+   token. Set it to `true` and rebuild with `make` (or **restart**
+   `make dev`): `VITE_*` values are read only at build or dev-server start.
 2. The user signed in successfully but the OIDC subject claim was missing,
    so the middleware rejected before the SPA could store the token.
 
@@ -294,8 +294,8 @@ on the SPA app registration. The URI must match exactly — same protocol,
 hostname, port, and path. Common mistakes:
 
 - Hitting `127.0.0.1:5173` instead of `localhost:5173` (different hostname)
-- Hitting `localhost:3000` because you ran `npm run dev` with a non-default
-  port
+- Hitting another port (say `localhost:3000`) because you ran the Vite dev
+  server with a non-default port
 - Production hostname not added yet — IT only registered the dev URI
 
 ### Roles claim is in the access token but not the ID token
