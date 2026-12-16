@@ -108,6 +108,15 @@ def test_content_tlsh_strips_leading_dot_slash(tmp_path) -> None:
     assert _content_tlsh_of(plain, tmp_path / "xp") == _content_tlsh_of(dotted, tmp_path / "xd")
 
 
+def test_content_tlsh_reads_members_with_backslash_names(tmp_path) -> None:
+    """Windows-built ZIPs can carry ``dir\\file.php`` names; on POSIX the
+    extractor writes them verbatim, so they must be read verbatim."""
+    page = kit_members()["acme-login/index.html"]
+    zip_path = build_kit_zip(tmp_path / "win.zip", {"acme-login\\index.html": page})
+    plain = build_kit_zip(tmp_path / "plain.zip", {"index.html": page})
+    assert _content_tlsh_of(zip_path, tmp_path / "xw") == _content_tlsh_of(plain, tmp_path / "xp")
+
+
 def test_content_tlsh_none_when_too_little_text(tmp_path) -> None:
     zip_path = build_kit_zip(
         tmp_path / "tiny.zip",

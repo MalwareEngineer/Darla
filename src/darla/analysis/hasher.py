@@ -57,9 +57,9 @@ _BINARY_SNIFF_BYTES = 8192
 
 
 def _normalize_member(name: str) -> str:
-    """``./a/b.php`` and ``a\\b.php`` → ``a/b.php`` so archive flavours
-    of the same kit sort (and therefore hash) identically."""
-    name = name.replace("\\", "/")
+    """``./a/b.php`` → ``a/b.php`` so TAR- and ZIP-built copies of a kit
+    sort (and therefore hash) identically.  Backslashes are kept: on
+    POSIX the extractor writes ``a\\b.php`` as one file of that name."""
     while name.startswith("./"):
         name = name[2:]
     return name.lstrip("/")

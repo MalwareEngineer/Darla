@@ -131,8 +131,8 @@ correlate_actors → auto_assign_campaign → crawl_chain → finalize
 | Step | What It Does |
 |------|-------------|
 | **download** | Fetch URL with redirect tracking, or store uploaded file |
-| **hash** | SHA256, MD5, SHA1, TLSH |
-| **extract** | ZIP, RAR, TAR, GZ with path traversal protection |
+| **hash** | SHA256, MD5, SHA1, TLSH of the downloaded/uploaded file |
+| **extract** | ZIP, RAR, TAR, GZ with path traversal protection; for archives, replaces the kit's TLSH with one over the extracted text files so variants compare by content, not compressed bytes |
 | **parse_eml** | Extract URLs, attachments, nested EMLs from email files |
 | **deobfuscate** | PHP `eval(base64_decode(...))`, HTML entity encoding, JS XOR+base64+eval chains |
 | **decrypt_html** | AES-GCM encrypted phishing pages (device code kits) |

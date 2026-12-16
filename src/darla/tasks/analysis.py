@@ -384,7 +384,7 @@ def apply_content_tlsh(kit, hash_result, content_tlsh: str) -> None:
 
     ``compute_hashes`` runs before extraction, so for an archive it can
     only TLSH the compressed bytes — useless for similarity (two kits
-    differing by one email address land 150+ apart).  Every TLSH
+    differing by one email address can land 200+ apart).  Every TLSH
     consumer reads ``Kit.tlsh``, so the content TLSH replaces it there.
 
     The HASH analysis result (*hash_result*, may be None) is what the UI
