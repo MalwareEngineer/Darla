@@ -243,10 +243,12 @@ def parse_eml(self, prev_result: dict) -> dict:
             if svg_result.has_script:
                 svg_script_bearing += 1
 
+            # A URL a script-bearing SVG lure loads or links to is attacker
+            # infrastructure, hence C2_URL (there is no plain URL type).
             for url in svg_result.all_urls:
                 svg_urls_found += 1
                 indicators.add(
-                    type=IndicatorType.URL,
+                    type=IndicatorType.C2_URL,
                     value=url[:500],
                     context="svg_script_reference",
                     source_file=str(p),
