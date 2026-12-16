@@ -472,6 +472,10 @@ export function YaraPage() {
 
 // ── Sub-components ──
 
+// Base UI Select reserves ``value=""`` for "nothing selected", so the
+// starter-template option needs a distinct token.
+const STARTER_TEMPLATE = "__none__";
+
 function RulePicker({ activeName, onPick }: { activeName: string; onPick: (name: string) => void }) {
   const { data: rules } = useYaraRules();
   if (!rules?.length) return null;
@@ -480,13 +484,23 @@ function RulePicker({ activeName, onPick }: { activeName: string; onPick: (name:
   const sorted = [...rules].sort(
     (a, b) => sortRank(a.source) - sortRank(b.source) || a.relative_path.localeCompare(b.relative_path),
   );
+  // ``items`` lets <SelectValue> show the label rather than the raw
+  // value — without it the trigger reads "__none__" for the template.
+  const items = [
+    { value: STARTER_TEMPLATE, label: "— starter template —" },
+    ...sorted.map((r) => ({ value: r.relative_path, label: r.relative_path })),
+  ];
   return (
-    <Select value={activeName || "__none__"} onValueChange={(v) => onPick(v === "__none__" ? "" : (v as string))}>
+    <Select
+      items={items}
+      value={activeName || STARTER_TEMPLATE}
+      onValueChange={(v) => onPick(v === STARTER_TEMPLATE ? "" : (v as string))}
+    >
       <SelectTrigger size="sm" className="min-w-[220px]">
         <SelectValue placeholder="Load a rule…" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="__none__">— starter template —</SelectItem>
+        <SelectItem value={STARTER_TEMPLATE}>— starter template —</SelectItem>
         {sorted.map((r) => (
           <SelectItem key={r.relative_path} value={r.relative_path}>
             <span className="font-mono text-xs">{r.relative_path}</span>

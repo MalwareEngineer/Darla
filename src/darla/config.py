@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     app_name: str = "Darla"
     debug: bool = False
     log_level: str = "INFO"
+    # Log every SQL statement (SQLAlchemy ``echo``).  Deliberately not
+    # tied to ``debug``: no-auth mode requires debug (RFC §16), and the
+    # echo buried worker logs under thousands of statements per kit.
+    sql_echo: bool = False
 
     # Database (async for FastAPI)
     database_url: str = (

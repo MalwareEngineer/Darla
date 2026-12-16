@@ -47,7 +47,7 @@ export function StageClustersPage() {
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <CardTitle className="text-sm font-medium">Clusters by role</CardTitle>
-          <Select value={role} onValueChange={(v) => v && setRole(v)}>
+          <Select items={ROLES} value={role} onValueChange={(v) => v && setRole(v)}>
             <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               {ROLES.map((r) => (
@@ -79,14 +79,14 @@ export function StageClustersPage() {
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <CardTitle className="text-sm font-medium">Co-occurrence matrix</CardTitle>
           <div className="flex items-center gap-2">
-            <Select value={roleA} onValueChange={(v) => v && setRoleA(v)}>
+            <Select items={ROLES} value={roleA} onValueChange={(v) => v && setRoleA(v)}>
               <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {ROLES.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
               </SelectContent>
             </Select>
             <span className="text-muted-foreground text-xs">×</span>
-            <Select value={roleB} onValueChange={(v) => v && setRoleB(v)}>
+            <Select items={ROLES} value={roleB} onValueChange={(v) => v && setRoleB(v)}>
               <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {ROLES.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}

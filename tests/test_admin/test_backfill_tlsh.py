@@ -159,6 +159,16 @@ def test_backfill_dry_run_writes_nothing(kit_db, kits, runner) -> None:
     assert result.exit_code == 0, result.output
     assert "updated=2" in result.output
     assert _row(kit_db, kits["a"]) == before
+    # The label must survive Rich, which swallows "[dry-run]" as a markup
+    # tag; without it a preview reads exactly like a real run.
+    assert "[dry-run] archive kits:" in result.output
+
+
+def test_backfill_real_run_is_not_labelled_dry_run(kit_db, kits, runner) -> None:
+    result = runner.invoke(darla_admin, ["kit", "backfill-tlsh"])
+
+    assert result.exit_code == 0, result.output
+    assert "dry-run" not in result.output
 
 
 def test_backfill_is_idempotent(kit_db, kits, runner) -> None:

@@ -64,7 +64,8 @@ class Resource(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     path: Mapped[str | None] = mapped_column(Text)
     # Extra fingerprints / flags: deobfuscated tlsh, is_inline, minified,
     # detected library name, endpoint list pulled from the body, etc.
-    meta: Mapped[dict] = mapped_column(_JSON, default=dict)
+    # Nullable in the DB (migration z6v2w3x4y5q7); ``default`` fills it.
+    meta: Mapped[dict] = mapped_column(_JSON, default=dict, nullable=True)
 
     stage_resources: Mapped[list[StageResource]] = relationship(
         back_populates="resource",

@@ -19,6 +19,12 @@ const IOC_TYPES: (IndicatorType | "all")[] = [
   "telegram_chat_id", "telegram_handle", "smtp_credential", "cryptocurrency_wallet",
   "phone_number", "base64_block", "source_url",
 ];
+// ``items`` on the Select root lets <SelectValue> show the label rather
+// than the raw value ("telegram_chat_id").
+const IOC_TYPE_ITEMS = IOC_TYPES.map((t) => ({
+  value: t,
+  label: t === "all" ? "All types" : t.replace(/_/g, " "),
+}));
 
 const PAGE_SIZE = 50;
 
@@ -51,14 +57,18 @@ export function IndicatorsPage() {
           onChange={(e) => { setSearch(e.target.value); setOffset(0); }}
           className="max-w-sm"
         />
-        <Select value={typeFilter} onValueChange={(v) => { if (v) { setTypeFilter(v); setOffset(0); } }}>
+        <Select
+          items={IOC_TYPE_ITEMS}
+          value={typeFilter}
+          onValueChange={(v) => { if (v) { setTypeFilter(v); setOffset(0); } }}
+        >
           <SelectTrigger className="w-48">
             <SelectValue placeholder="Filter type" />
           </SelectTrigger>
           <SelectContent>
-            {IOC_TYPES.map((t) => (
-              <SelectItem key={t} value={t}>
-                {t === "all" ? "All types" : t.replace(/_/g, " ")}
+            {IOC_TYPE_ITEMS.map((t) => (
+              <SelectItem key={t.value} value={t.value}>
+                {t.label}
               </SelectItem>
             ))}
           </SelectContent>

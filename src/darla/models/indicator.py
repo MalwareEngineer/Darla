@@ -45,7 +45,7 @@ class Indicator(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     # Foreign keys
     kit_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("kits.id"), nullable=False, index=True
+        UUID(as_uuid=True), ForeignKey("kits.id", ondelete="CASCADE"), nullable=False, index=True
     )
     actor_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("actors.id")

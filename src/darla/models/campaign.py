@@ -23,7 +23,7 @@ class Campaign(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     start_date: Mapped[str | None] = mapped_column(String(32))
     end_date: Mapped[str | None] = mapped_column(String(32))
     auto_generated: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default="false", nullable=False
+        Boolean, default=False, server_default="false", nullable=False, index=True
     )
 
     # Relationships

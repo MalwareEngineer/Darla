@@ -36,6 +36,12 @@ import { toast } from "sonner";
 import type { KitStatus, KitSummary } from "@/types/api";
 
 const STATUSES: (KitStatus | "all")[] = ["all", "pending", "downloading", "analyzing", "analyzed", "failed"];
+// ``items`` on the Select root lets <SelectValue> show the label rather
+// than the raw value ("all").
+const STATUS_ITEMS = STATUSES.map((s) => ({
+  value: s,
+  label: s === "all" ? "All statuses" : s.charAt(0).toUpperCase() + s.slice(1),
+}));
 const PAGE_SIZE = 25;
 
 /** Parse search input into structured params. Supports:
@@ -462,14 +468,18 @@ export function KitsPage() {
           )}
         </div>
         {!isSearching && (
-          <Select value={statusFilter} onValueChange={(v) => { if (v) { setStatusFilter(v); setOffset(0); } }}>
+          <Select
+            items={STATUS_ITEMS}
+            value={statusFilter}
+            onValueChange={(v) => { if (v) { setStatusFilter(v); setOffset(0); } }}
+          >
             <SelectTrigger className="w-40">
               <SelectValue placeholder="Filter status" />
             </SelectTrigger>
             <SelectContent>
-              {STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {s === "all" ? "All statuses" : s.charAt(0).toUpperCase() + s.slice(1)}
+              {STATUS_ITEMS.map((s) => (
+                <SelectItem key={s.value} value={s.value}>
+                  {s.label}
                 </SelectItem>
               ))}
             </SelectContent>

@@ -125,7 +125,8 @@ class Stage(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     # Full computed fingerprint: script sha256 set, ws/exfil endpoints,
     # path templates, dwell time, dominant text, gate markers, etc.
-    fingerprint: Mapped[dict] = mapped_column(_JSON, default=dict)
+    # Nullable in the DB (migration z6v2w3x4y5q7); ``default`` fills it.
+    fingerprint: Mapped[dict] = mapped_column(_JSON, default=dict, nullable=True)
 
     # Dwell time (seconds) the browser spent on this stage before the
     # next navigation — a redirector is sub-second, an interstitial 2-3s.

@@ -28,7 +28,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -65,9 +65,12 @@ class VictimObservationSource(enum.StrEnum):
 class Victim(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "victims"
 
-    email: Mapped[str] = mapped_column(
-        String(320), nullable=False, unique=True, index=True,
-    )
+    # Matches migration x4t0u1v2w3o5: a named UNIQUE constraint plus a plain
+    # index (``unique=True, index=True`` would declare a unique index
+    # instead, and autogenerate would try to swap one for the other).
+    __table_args__ = (UniqueConstraint("email", name="uq_victims_email"),)
+
+    email: Mapped[str] = mapped_column(String(320), nullable=False, index=True)
     # Denormalized + indexed for fast "show me all victims at @acme.com"
     # filtering on the PhishPrint list page.  Always the lower-cased
     # part after the @ in ``email``.

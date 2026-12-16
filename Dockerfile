@@ -14,12 +14,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN groupadd --gid 10001 darla && \
     useradd --uid 10001 --gid darla --create-home --shell /usr/sbin/nologin darla
 
+# Dependencies first, against a stub package, so editing src/ reuses this
+# layer instead of reinstalling (and recompiling yara/tlsh) on every build.
 COPY pyproject.toml .
+RUN mkdir -p src/darla && touch src/darla/__init__.py && \
+    pip install --no-cache-dir ".[tlsh,yara,qr]" && \
+    rm -rf src
+
 COPY src/ src/
 COPY alembic/ alembic/
 COPY alembic.ini .
 
-RUN pip install --no-cache-dir ".[tlsh,yara,qr]"
+RUN pip install --no-cache-dir --no-deps .
 
 # Dirs for kit downloads, extraction, and private config (volume-mounted in
 # compose).  Owned by the runtime user, so a new named volume inherits that

@@ -14,6 +14,7 @@ from darla.auth import (
 )
 from darla.config import get_settings
 from darla.database import async_engine
+from darla.utils.logging import setup_logging
 
 
 @asynccontextmanager
@@ -24,6 +25,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    setup_logging()
 
     # Auth guardrails (RFC §16) run BEFORE we build the app so a
     # misconfigured deployment fails-fast at process start, not at

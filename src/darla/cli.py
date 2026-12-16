@@ -13,8 +13,6 @@ Commands:
     darla iocs search <query>          Search IOCs
     darla iocs list                    List IOCs with filters
     darla iocs stats                   IOC statistics
-    darla feeds ingest                 Trigger feed ingestion
-    darla feeds status                 Feed processing status
     darla campaigns list               List campaigns
     darla campaigns get <id>           Campaign details with linked kits/actors
     darla campaigns create             Create a campaign
@@ -29,8 +27,12 @@ Commands:
     darla analyze <kit_id>             Re-run analysis on a kit
     darla health                       Check service health
     darla worker recover               Recover stuck kits
+    darla worker reset                 Purge queues and re-run every kit (destructive)
+
+Set ``DARLA_API_URL`` to point at an API other than http://localhost:8000/api/v1.
 """
 
+import os
 import time
 from pathlib import Path
 from typing import Annotated
@@ -65,21 +67,26 @@ app.add_typer(investigations_app, name="investigations")
 
 console = Console()
 
-API_BASE = "http://localhost:8000/api/v1"
+DEFAULT_API_URL = "http://localhost:8000/api/v1"
+
+
+def _api_base() -> str:
+    """API root: ``$DARLA_API_URL`` if set, else the local compose port."""
+    return os.environ.get("DARLA_API_URL", DEFAULT_API_URL).rstrip("/")
 
 
 def _api(method: str, path: str, **kwargs) -> dict | list | None:
     """Make an API call and handle errors."""
     try:
         with httpx.Client(timeout=30) as client:
-            response = getattr(client, method)(f"{API_BASE}{path}", **kwargs)
+            response = getattr(client, method)(f"{_api_base()}{path}", **kwargs)
             response.raise_for_status()
             if response.status_code == 204:
                 return None
             return response.json()
     except httpx.ConnectError:
-        console.print("[red]Error: Cannot connect to API at {API_BASE}[/red]")
-        console.print("Is the server running? Start with: uvicorn darla.main:app")
+        console.print(f"[red]Error: Cannot connect to API at {_api_base()}[/red]")
+        console.print("Is the server running? Start it with: docker compose up -d")
         raise typer.Exit(1) from None
     except httpx.HTTPStatusError as e:
         console.print(f"[red]API Error {e.response.status_code}:[/red] {e.response.text}")
@@ -152,14 +159,14 @@ def submit(
             try:
                 with httpx.Client(timeout=60) as client:
                     response = client.post(
-                        f"{API_BASE}/kits/upload",
+                        f"{_api_base()}/kits/upload",
                         files={"file": (target_path.name, f)},
                         data={"source_feed": source},
                     )
                     response.raise_for_status()
                     data = response.json()
             except httpx.ConnectError:
-                console.print(f"[red]Error: Cannot connect to API at {API_BASE}[/red]")
+                console.print(f"[red]Error: Cannot connect to API at {_api_base()}[/red]")
                 raise typer.Exit(1) from None
             except httpx.HTTPStatusError as e:
                 console.print(
@@ -262,7 +269,9 @@ def status(
 @app.command()
 def health():
     """Check API and service health."""
-    data = _api("get", "/health")
+    # ``/health`` is the anonymous load-balancer probe: no body, and 503
+    # by design in no-auth mode.  The per-service status is on /detail.
+    data = _api("get", "/health/detail")
     overall = data["status"]
     color = "green" if overall == "ok" else "yellow"
     console.print(f"Overall: [{color}]{overall}[/{color}]")
@@ -503,7 +512,7 @@ def worker_recover(
     result = recover_stuck_kits.delay(timeout_minutes=timeout)
     console.print(f"[green]+[/green] Recovery task dispatched (task_id={result.id})")
     console.print(f"  Timeout: {timeout} minutes")
-    console.print("  Check worker logs for recovery details.")
+    console.print("  Check worker logs: docker compose logs -f worker-beat")
 
 
 @worker_app.command("reset")
@@ -518,7 +527,7 @@ def worker_reset():
 
     result = full_reset_and_redispatch.delay()
     console.print(f"[green]+[/green] Full reset task dispatched (task_id={result.id})")
-    console.print("  Monitor progress: docker compose logs -f worker")
+    console.print("  Monitor progress: docker compose logs -f worker-beat")
 
 
 # ─── Actors Sub-Commands ───────────────────────────────────────────

@@ -43,6 +43,41 @@ class ExtractionResult:
 MAX_EXTRACTED_SIZE = 500 * 1024 * 1024  # 500 MB total
 MAX_FILE_COUNT = 10_000
 MAX_SINGLE_FILE = 50 * 1024 * 1024  # 50 MB per file
+_COPY_CHUNK = 1024 * 1024
+
+
+class _SizeLimitError(Exception):
+    """A member decompressed past the byte limit it was given."""
+
+
+def _is_within(target: Path, root: Path) -> bool:
+    """Path-component containment.  A string-prefix test let
+    ``../<root-name>-evil/x`` through: ``/x/kit-1-evil`` starts with
+    ``/x/kit-1``."""
+    return target.is_relative_to(root)
+
+
+def _copy_capped(src, target: Path, limit: int) -> int:
+    """Stream binary file object *src* into *target*, reading at most
+    *limit* + 1 bytes.
+
+    Archive headers declare sizes the attacker chooses, so limits are
+    enforced on the bytes actually decompressed, in bounded chunks —
+    never ``src.read()`` of a whole member.  On any failure the partial
+    file is removed.  Returns the bytes written.
+    """
+    written = 0
+    try:
+        with open(target, "wb") as dst:
+            while chunk := src.read(min(_COPY_CHUNK, limit - written + 1)):
+                written += len(chunk)
+                if written > limit:
+                    raise _SizeLimitError
+                dst.write(chunk)
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    return written
 
 
 class ArchiveExtractor:
@@ -72,6 +107,38 @@ class ArchiveExtractor:
                 errors=[f"Unsupported archive format: {suffix}"],
             )
 
+    @staticmethod
+    def _write_member(result: ExtractionResult, name: str, target: Path, open_src) -> bool:
+        """Extract one member via ``open_src()``; False once the archive's
+        total budget is spent (stop), True otherwise (next member).
+
+        A member that is oversized, corrupt or unreadable is skipped and
+        recorded — it must not cost the rest of the kit, which is what a
+        failed CRC used to do.
+        """
+        budget = MAX_EXTRACTED_SIZE - result.total_size
+        limit = min(MAX_SINGLE_FILE, budget)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with open_src() as src:
+                written = _copy_capped(src, target, limit)
+        except _SizeLimitError:
+            if budget <= MAX_SINGLE_FILE:
+                result.errors.append("Total extraction size exceeded")
+                return False
+            result.errors.append(
+                f"Skipped oversized file: {name} (over {MAX_SINGLE_FILE} bytes)"
+            )
+            return True
+        except Exception as e:
+            result.errors.append(f"Skipped unreadable member {name}: {e}")
+            return True
+
+        result.file_list.append(name)
+        result.file_count += 1
+        result.total_size += written
+        return True
+
     def _extract_zip(self, archive_path: str, output_dir: str) -> ExtractionResult:
         result = ExtractionResult(extracted_dir=output_dir)
         output_path = Path(output_dir).resolve()
@@ -85,7 +152,7 @@ class ArchiveExtractor:
 
                     # Path traversal check
                     target = (output_path / info.filename).resolve()
-                    if not str(target).startswith(str(output_path)):
+                    if not _is_within(target, output_path):
                         result.errors.append(
                             f"Skipped path traversal attempt: {info.filename}"
                         )
@@ -107,14 +174,12 @@ class ArchiveExtractor:
                         result.errors.append("Total extraction size exceeded")
                         break
 
-                    # Extract
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with zf.open(info) as src, open(target, "wb") as dst:
-                        dst.write(src.read())
-
-                    result.file_list.append(info.filename)
-                    result.file_count += 1
-                    result.total_size += info.file_size
+                    # Declared sizes above are only a cheap early skip;
+                    # the real cap is on the bytes decompressed.
+                    if not self._write_member(
+                        result, info.filename, target, lambda info=info: zf.open(info)
+                    ):
+                        break
 
         except zipfile.BadZipFile as e:
             result.errors.append(f"Bad ZIP file: {e}")
@@ -136,7 +201,7 @@ class ArchiveExtractor:
 
                     # Path traversal check
                     target = (output_path / member.name).resolve()
-                    if not str(target).startswith(str(output_path)):
+                    if not _is_within(target, output_path):
                         result.errors.append(
                             f"Skipped path traversal attempt: {member.name}"
                         )
@@ -166,15 +231,11 @@ class ArchiveExtractor:
                         result.errors.append("Total extraction size exceeded")
                         break
 
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    f = tf.extractfile(member)
-                    if f:
-                        with open(target, "wb") as dst:
-                            dst.write(f.read())
-
-                    result.file_list.append(member.name)
-                    result.file_count += 1
-                    result.total_size += member.size
+                    if not self._write_member(
+                        result, member.name, target,
+                        lambda member=member: tf.extractfile(member),
+                    ):
+                        break
 
         except tarfile.TarError as e:
             result.errors.append(f"TAR extraction error: {e}")
@@ -201,7 +262,7 @@ class ArchiveExtractor:
                         continue
 
                     target = (output_path / info.filename).resolve()
-                    if not str(target).startswith(str(output_path)):
+                    if not _is_within(target, output_path):
                         result.errors.append(
                             f"Skipped path traversal attempt: {info.filename}"
                         )
@@ -216,13 +277,10 @@ class ArchiveExtractor:
                         result.errors.append("Total extraction size exceeded")
                         break
 
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with rf.open(info) as src, open(target, "wb") as dst:
-                        dst.write(src.read())
-
-                    result.file_list.append(info.filename)
-                    result.file_count += 1
-                    result.total_size += info.file_size
+                    if not self._write_member(
+                        result, info.filename, target, lambda info=info: rf.open(info)
+                    ):
+                        break
 
         except ImportError:
             result.errors.append("rarfile package not installed")
