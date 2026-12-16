@@ -68,10 +68,11 @@ in for each provider.
 | `PK_OIDC_VIEWER_ROLE_VALUE` | String the role claim must contain to grant viewer access. Default `Darla.Viewer`. |
 | `PK_OIDC_ANALYST_ROLE_VALUE` | String the role claim must contain to grant analyst access. Default `Darla.Analyst`. |
 | `PK_OIDC_ALLOWED_ALGORITHMS` | JSON list of accepted JWT signing algorithms. Default `["RS256"]` (Entra, Okta, Auth0). Asymmetric only — `HS*` and `none` refuse startup. Set e.g. `["RS256","ES256"]` for a Keycloak realm signing with EC keys. |
-| `PK_BIND_ADDRESS` | Host address Docker Compose publishes the API on. Default `127.0.0.1`; set `0.0.0.0` for a team deployment (auth must be on). Must be an IP when running under Compose. |
+| `PK_BIND_ADDRESS` | Host address Docker Compose publishes the API and the UI on. Default `127.0.0.1`; set `0.0.0.0` for a team deployment (auth must be on). Must be an IP when running under Compose. |
 
 Frontend has matching `VITE_AUTH_ENABLED`, `VITE_OIDC_AUTHORITY`,
-`VITE_OIDC_CLIENT_ID`, `VITE_OIDC_API_SCOPE`.
+`VITE_OIDC_CLIENT_ID`, `VITE_OIDC_API_SCOPE`, set in `frontend/.env.local`.
+They are baked into the UI at build time: rerun `make` after changing them.
 
 ## Verifying your setup
 
@@ -81,7 +82,7 @@ dashboard. The header will show your display name and role badge.
 
 Pop open DevTools → Network → click any page in the SPA. The `/api/v1/*`
 requests should carry `Authorization: Bearer eyJ...`. If they don't, the token
-isn't being attached — check `VITE_AUTH_ENABLED=true` and rebuild.
+isn't being attached — check `VITE_AUTH_ENABLED=true` and rebuild (`make`).
 
 Decode any access token at [jwt.io](https://jwt.io/) to verify the claims your
 IdP is emitting. The `roles` claim is what the backend reads; if it's missing

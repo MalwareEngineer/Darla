@@ -27,7 +27,8 @@ For local evaluation, single-user development, or community quickstart use.
 
 ## Quick start
 
-In your project root `.env`:
+This is the default. `make` creates the project root `.env` from
+`.env.example`, which already holds:
 
 ```bash
 PK_AUTH_ENABLED=false
@@ -36,17 +37,10 @@ PK_BIND_ADDRESS=127.0.0.1
 PK_DEBUG=true
 ```
 
-In `frontend/.env.local`:
+and the frontend needs nothing (`VITE_AUTH_ENABLED` unset means false). So:
 
 ```bash
-VITE_AUTH_ENABLED=false
-```
-
-Then:
-
-```bash
-docker compose up -d
-cd frontend && npm run dev
+make
 ```
 
 Open `http://localhost:5173`. The frontend renders directly with no login
@@ -156,11 +150,13 @@ You can swap an existing no-auth deployment to authenticated mode in place:
 2. In your `.env`, change `PK_AUTH_ENABLED` to `true` and remove the
    `PK_I_UNDERSTAND_AUTH_IS_OFF` line (or leave it; it's ignored when auth is
    on). Add the four `PK_OIDC_*` variables.
-3. Change `PK_BIND_ADDRESS=0.0.0.0` so the API is published beyond localhost
-   (Postgres, Redis and RabbitMQ stay on `127.0.0.1`).
+3. Change `PK_BIND_ADDRESS=0.0.0.0` so the API (`:8000`) and the UI (`:5173`)
+   are published beyond localhost (Postgres, Redis and RabbitMQ stay on
+   `127.0.0.1`).
 4. Change `frontend/.env.local`'s `VITE_AUTH_ENABLED` to `true` and add the
    three `VITE_OIDC_*` variables.
-5. Restart the stack.
+5. Run `make`, which rebuilds the UI with the new `VITE_*` values and
+   restarts the stack.
 
 Existing data (kits, indicators, audit rows) is preserved. Pre-auth audit
 rows keep their `NULL` actor; post-auth rows get the OIDC subject.

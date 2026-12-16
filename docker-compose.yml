@@ -91,6 +91,18 @@ services:
       - downloads:/app/downloads
       - extracted:/app/extracted
 
+  # One-shot: brings the database schema up to date (alembic upgrade head)
+  # before the API and workers start, so a fresh install or an upgrade
+  # needs no manual migration step.  With nothing to apply it exits at once.
+  migrate:
+    build: .
+    command: alembic upgrade head
+    environment:
+      PK_SYNC_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/darla
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     build: .
     container_name: darla-api
@@ -128,6 +140,8 @@ services:
         condition: service_healthy
       volume-init:
         condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
 
   worker-beat:
     build: .
@@ -162,6 +176,8 @@ services:
       rabbitmq:
         condition: service_healthy
       volume-init:
+        condition: service_completed_successfully
+      migrate:
         condition: service_completed_successfully
 
   worker-downloads:
@@ -199,6 +215,8 @@ services:
       rabbitmq:
         condition: service_healthy
       volume-init:
+        condition: service_completed_successfully
+      migrate:
         condition: service_completed_successfully
 
   worker-analysis:
@@ -238,6 +256,8 @@ services:
       rabbitmq:
         condition: service_healthy
       volume-init:
+        condition: service_completed_successfully
+      migrate:
         condition: service_completed_successfully
 
   # Stealth browser worker for Cloudflare-protected pages.
@@ -285,6 +305,8 @@ services:
         condition: service_healthy
       volume-init:
         condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
       egress-proxy:
         condition: service_healthy
 
@@ -304,6 +326,20 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+  # The web UI (frontend/Dockerfile): the built SPA on an unprivileged
+  # nginx, which proxies /api to the api service so the browser talks to
+  # one origin.  It is a second door to the same API, so it is published on
+  # the same PK_BIND_ADDRESS: the auth-off guardrail's loopback-only rule
+  # covers it too.  Port 5173 matches `npm run dev`, so OIDC redirect URIs
+  # and CORS work the same in either mode (`make dev` stops this container).
+  frontend:
+    build: ./frontend
+    container_name: darla-frontend
+    ports:
+      - "${PK_BIND_ADDRESS:-127.0.0.1}:5173:8080"
+    depends_on:
+      - api
 
 volumes:
   pgdata:

@@ -38,9 +38,16 @@ def test_guardrail_sees_the_published_address(services) -> None:
     assert services["api"]["environment"]["PK_BIND_ADDRESS"] == _BIND_VAR
 
 
+def test_frontend_published_on_bind_address(services) -> None:
+    """The UI's nginx proxies /api to the API, so it is the API's exposure
+    too: it must follow the address the guardrail checks, never a fixed
+    all-interfaces mapping."""
+    assert services["frontend"]["ports"] == [f"{_BIND_VAR}:5173:8080"]
+
+
 def test_every_other_published_port_is_loopback(services) -> None:
     for name, svc in services.items():
-        if name == "api":
+        if name in ("api", "frontend"):
             continue
         for mapping in svc.get("ports", []):
             assert str(mapping).startswith("127.0.0.1:"), (

@@ -26,6 +26,11 @@ RUN groupadd --gid 10001 darla && \
 # exist root-owned and sticky, and cannot make it so as a non-root user.
 RUN install -d -m 1777 /tmp/.X11-unix
 
+# A first build downloads everything at once (the browser image fetches a
+# ~1 GB browser alongside these installs).  pip's default 15 s read timeout
+# then makes it silently skip index pages and fail with ResolutionImpossible.
+ENV PIP_DEFAULT_TIMEOUT=120
+
 # Dependencies and the Camoufox binary first, against a stub package, so
 # editing src/ reuses these layers instead of reinstalling every package
 # and re-downloading the browser on every build.
