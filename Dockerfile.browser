@@ -15,6 +15,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libreoffice-core libreoffice-writer libreoffice-impress --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
+# Unprivileged runtime user (same UID/GID as Dockerfile).  This worker
+# detonates hostile pages in Camoufox, so it must not run as root.  Its
+# home holds the Camoufox install, the browser's profile probe dir and the
+# LibreOffice user profile.
+RUN groupadd --gid 10001 darla && \
+    useradd --uid 10001 --gid darla --create-home --shell /usr/sbin/nologin darla
+
+# Xvfb (headless='virtual') puts its socket here; it expects the dir to
+# exist root-owned and sticky, and cannot make it so as a non-root user.
+RUN install -d -m 1777 /tmp/.X11-unix
+
 COPY pyproject.toml .
 COPY src/ src/
 COPY alembic/ alembic/
@@ -23,8 +34,24 @@ COPY alembic.ini .
 # Install with browser + render extras (camoufox, pymupdf for PDF/DOCX render)
 RUN pip install --no-cache-dir ".[tlsh,yara,qr,browser,render]"
 
-# Fetch the Camoufox browser binary
+# Fetch the Camoufox browser.  `fetch` installs two things: the browser,
+# into the fetching user's cache dir (~/.cache/camoucat), where the worker
+# looks for it; and fpgen's fingerprint model, into site-packages, which
+# only root can write.  So root installs the model first, then the runtime
+# user fetches (finding the model in place, it only reads it, as the worker
+# does).  Fetching it all as root would put the browser under /root, out of
+# the worker's reach, and chowning it afterwards would copy the ~2.5 GB
+# install into another layer.
+RUN python -c "from camoucore.fpgen_model import ensure_fpgen_model; ensure_fpgen_model()"
+USER darla
 RUN python -m camoufox fetch
+USER root
 
-# Dirs for kit downloads, extraction, and private config (volume-mounted in compose)
-RUN mkdir -p /app/downloads /app/extracted /app/rules /app/private
+# Dirs for kit downloads, extraction, and private config (volume-mounted in
+# compose).  Owned by the runtime user, so a new named volume inherits that
+# ownership; the code under /app stays root-owned and read-only to it.
+RUN mkdir -p /app/downloads /app/extracted /app/rules /app/private && \
+    chown darla:darla /app/downloads /app/extracted /app/rules /app/private
+
+# Numeric, so runtimes that enforce runAsNonRoot can verify it.
+USER 10001:10001

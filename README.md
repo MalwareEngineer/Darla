@@ -83,6 +83,7 @@ React + Vite + TailwindCSS dashboard for kit triage, investigation trees, indica
 | `worker-downloads` | darla-worker-downloads | Kit downloads (prefork, 4 processes) |
 | `worker-browser` | darla-worker-browser | Camoufox stealth browser (solo pool) |
 | `worker-beat` | darla-worker-beat | Celery beat scheduler + stuck-kit recovery |
+| `volume-init` | darla-volume-init | One-shot: hands the kit volumes to the unprivileged runtime user |
 
 ### Volumes
 
@@ -90,6 +91,47 @@ React + Vite + TailwindCSS dashboard for kit triage, investigation trees, indica
 - `extracted` — extracted/decompressed kit contents
 - `./rules` — YARA rules (read-only mount)
 - `./private` — private config files (read-only mount)
+
+### Unprivileged containers
+
+The API, the workers and the egress proxy run as the unprivileged user
+`darla` (UID/GID 10001), not root. The workers unpack, deobfuscate and
+detonate hostile kits, so a parser or browser exploit lands without root.
+
+- **Named volumes.** A new `downloads` or `extracted` volume takes its
+  ownership from the image. Volumes written by an older Darla, whose
+  containers ran as root, hold root-owned files the workers can no longer
+  write. The one-shot `volume-init` service fixes that: on every
+  `docker compose up` it gives any file not already owned by `darla` to
+  `darla`, before anything that mounts the volumes starts. After the first
+  run it finds nothing to change. It runs as root, because chown must, but
+  with only the `CHOWN` and `DAC_READ_SEARCH` capabilities and no network,
+  and it changes symlinks themselves, never what they point at.
+- **Upgrading an existing deployment.** Stop the old, root-run containers
+  first, so none of them writes new root-owned files while the volumes are
+  migrated:
+
+  ```bash
+  docker compose down
+  docker compose build
+  docker compose up -d
+  ```
+
+  To rerun the migration on its own:
+
+  ```bash
+  docker compose run --rm volume-init
+  ```
+
+- **Bind mounts.** `darla` must be able to read `./rules` and `./private`.
+  The default modes (directories `755`, files `644`) are fine; a file
+  restricted to your host user (`600`) is unreadable inside the
+  containers. Either make such files readable to others or, on a Linux
+  host, give them to UID 10001:
+
+  ```bash
+  sudo chown -R 10001:10001 private/
+  ```
 
 ## Project Structure
 
@@ -193,8 +235,9 @@ Full settings reference: `src/darla/config.py`
 # Apply all migrations
 docker compose exec api alembic upgrade head
 
-# Create a new migration after model changes
-docker compose exec api alembic revision --autogenerate -m "description"
+# Create a new migration after model changes (writes into the image's
+# alembic/versions/, which the unprivileged runtime user cannot, hence root)
+docker compose exec --user root api alembic revision --autogenerate -m "description"
 
 # Check current revision
 docker compose exec api alembic current

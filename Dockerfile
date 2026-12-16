@@ -7,6 +7,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc g++ cmake libpq-dev unrar-free libzbar0 && \
     rm -rf /var/lib/apt/lists/*
 
+# Unprivileged runtime user.  The workers unpack, deobfuscate and scan
+# hostile phishing kits, and nothing at runtime needs root.  The UID/GID
+# are fixed so named-volume ownership stays valid across rebuilds; the
+# volume-init service in docker-compose.yml chowns existing volumes to it.
+RUN groupadd --gid 10001 darla && \
+    useradd --uid 10001 --gid darla --create-home --shell /usr/sbin/nologin darla
+
 COPY pyproject.toml .
 COPY src/ src/
 COPY alembic/ alembic/
@@ -14,5 +21,11 @@ COPY alembic.ini .
 
 RUN pip install --no-cache-dir ".[tlsh,yara,qr]"
 
-# Dirs for kit downloads, extraction, and private config (volume-mounted in compose)
-RUN mkdir -p /app/downloads /app/extracted /app/rules /app/private
+# Dirs for kit downloads, extraction, and private config (volume-mounted in
+# compose).  Owned by the runtime user, so a new named volume inherits that
+# ownership; the code under /app stays root-owned and read-only to it.
+RUN mkdir -p /app/downloads /app/extracted /app/rules /app/private && \
+    chown darla:darla /app/downloads /app/extracted /app/rules /app/private
+
+# Numeric, so runtimes that enforce runAsNonRoot can verify it.
+USER 10001:10001
